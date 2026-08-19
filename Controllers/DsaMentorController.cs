@@ -113,21 +113,15 @@ public class DsaMentorController : ControllerBase
     [HttpPost("chat-followup-stream")]
     public async Task ChatFollowUpStream([FromBody] ChatFollowUpRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.SessionId) || string.IsNullOrWhiteSpace(request.Message))
+        if (string.IsNullOrWhiteSpace(request.Message))
         {
             Response.StatusCode = StatusCodes.Status400BadRequest;
-            await Response.WriteAsync("SessionId and Message are required.", cancellationToken);
+            await Response.WriteAsync("Message is required.", cancellationToken);
             return;
         }
 
-        var session = _sessionService.GetSession(request.SessionId);
-        if (session == null)
-        {
-            Response.StatusCode = StatusCodes.Status404NotFound;
-            await Response.WriteAsync("Session not found.", cancellationToken);
-            return;
-        }
-
+        // Auto-create or resume session gracefully
+        var session = _sessionService.GetOrCreateSession(request.SessionId, request.TargetLanguage ?? "C#");
         if (!string.IsNullOrWhiteSpace(request.TargetLanguage))
         {
             session.TargetLanguage = request.TargetLanguage;
@@ -138,6 +132,11 @@ public class DsaMentorController : ControllerBase
         Response.Headers.Connection = "keep-alive";
 
         var fullResponseBuilder = new StringBuilder();
+
+        // Send metadata event with sessionId so client stores it
+        var initMeta = JsonSerializer.Serialize(new { sessionId = session.SessionId, targetLanguage = session.TargetLanguage });
+        await Response.WriteAsync($"event: init\ndata: {initMeta}\n\n", cancellationToken);
+        await Response.Body.FlushAsync(cancellationToken);
 
         try
         {

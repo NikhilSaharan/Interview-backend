@@ -17,8 +17,7 @@ public class AnalyzeProblemRequest
 
 public class ChatFollowUpRequest
 {
-    [Required]
-    public string SessionId { get; set; } = string.Empty;
+    public string? SessionId { get; set; }
 
     [Required]
     public string Message { get; set; } = string.Empty;
