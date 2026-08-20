@@ -20,15 +20,12 @@ RUN dotnet publish "InterviewBackend.csproj" -c Release -o /app/publish /p:UseAp
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-preview AS final
 WORKDIR /app
 
-# Expose default HTTP ports
 EXPOSE 8080
 EXPOSE 5059
+EXPOSE 10000
 
-# Render.com automatically assigns a dynamic $PORT environment variable
-ENV ASPNETCORE_URLS=http://+:8080;http://+:5059
 ENV ASPNETCORE_ENVIRONMENT=Production
 
 COPY --from=build /app/publish .
 
-# Start the Web API
 ENTRYPOINT ["dotnet", "InterviewBackend.dll"]
