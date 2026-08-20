@@ -25,25 +25,29 @@ public class GeminiVisionService : IGeminiVisionService
         _settings = settings.Value;
         _logger = logger;
 
-        // Check environment variable or configuration override
-        var envKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
-        if (!string.IsNullOrWhiteSpace(envKey))
+        // Check all environment variable and configuration variations
+        var apiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY")
+                     ?? Environment.GetEnvironmentVariable("Gemini__ApiKey")
+                     ?? Environment.GetEnvironmentVariable("GEMINI__API_KEY")
+                     ?? Environment.GetEnvironmentVariable("Gemini_ApiKey")
+                     ?? configuration["Gemini:ApiKey"]
+                     ?? configuration["Gemini__ApiKey"]
+                     ?? configuration["GEMINI_API_KEY"]
+                     ?? _settings.ApiKey;
+
+        if (!string.IsNullOrWhiteSpace(apiKey))
         {
-            _settings.ApiKey = envKey;
-        }
-        else if (string.IsNullOrWhiteSpace(_settings.ApiKey))
-        {
-            var configKey = configuration["Gemini:ApiKey"] ?? configuration["GEMINI_API_KEY"];
-            if (!string.IsNullOrWhiteSpace(configKey))
-            {
-                _settings.ApiKey = configKey;
-            }
+            _settings.ApiKey = apiKey.Trim();
         }
 
-        var modelEnv = Environment.GetEnvironmentVariable("GEMINI_MODEL");
+        var modelEnv = Environment.GetEnvironmentVariable("GEMINI_MODEL")
+                       ?? Environment.GetEnvironmentVariable("Gemini__Model")
+                       ?? configuration["Gemini:Model"]
+                       ?? configuration["Gemini__Model"];
+
         if (!string.IsNullOrWhiteSpace(modelEnv))
         {
-            _settings.Model = modelEnv;
+            _settings.Model = modelEnv.Trim();
         }
     }
 
