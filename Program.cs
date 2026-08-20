@@ -31,6 +31,7 @@ builder.Services.AddCors(options =>
 
 // Register Application Services
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
+builder.Services.AddSingleton<IStealthWindowManager, StealthWindowManager>();
 builder.Services.AddHttpClient<IGeminiVisionService, GeminiVisionService>(client =>
 {
     client.Timeout = TimeSpan.FromMinutes(3); // Extended timeout for LLM inference
@@ -52,5 +53,13 @@ app.UseCors("AllowFrontend");
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Automatically launch Native Stealth Window on startup (Always ON, 100% Invisible to Zoom/Teams/Meet)
+var stealthManager = app.Services.GetRequiredService<IStealthWindowManager>();
+Task.Run(async () =>
+{
+    await Task.Delay(1200); // Allow server to bind endpoints first
+    stealthManager.LaunchStealthWindow();
+});
 
 app.Run();

@@ -14,15 +14,18 @@ public class DsaMentorController : ControllerBase
 {
     private readonly IGeminiVisionService _geminiService;
     private readonly ISessionMemoryService _sessionService;
+    private readonly IStealthWindowManager _stealthManager;
     private readonly ILogger<DsaMentorController> _logger;
 
     public DsaMentorController(
         IGeminiVisionService geminiService,
         ISessionMemoryService sessionService,
+        IStealthWindowManager stealthManager,
         ILogger<DsaMentorController> logger)
     {
         _geminiService = geminiService;
         _sessionService = sessionService;
+        _stealthManager = stealthManager;
         _logger = logger;
     }
 
@@ -36,6 +39,23 @@ public class DsaMentorController : ControllerBase
             Model = _geminiService.GetCurrentModel(),
             ServerTime = DateTime.UtcNow
         });
+    }
+
+    [HttpPost("launch-stealth")]
+    public IActionResult LaunchStealthWindow()
+    {
+        var launched = _stealthManager.LaunchStealthWindow();
+        return Ok(new 
+        { 
+            success = launched, 
+            message = "Stealth Window launched with WDA_EXCLUDEFROMCAPTURE. It is 100% invisible to Zoom, Teams, Google Meet, OBS, and screen sharing." 
+        });
+    }
+
+    [HttpGet("stealth-status")]
+    public IActionResult GetStealthStatus()
+    {
+        return Ok(new { isOpen = _stealthManager.IsStealthWindowOpen() });
     }
 
     [HttpPost("analyze-stream")]

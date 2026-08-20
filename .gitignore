@@ -30,3 +30,15 @@ bld/
 # JetBrains Rider
 .idea/
 *.sln.iml
+
+# WebView2 and Windows executables
+*.WebView2/
+*.exe
+*.dll
+*.pdb
+*.runtimeconfig.json
+runtimes/
+Launch-Stealth-Copilot.bat
+Start-Stealth-Copilot.bat
+StealthApp/bin/
+StealthApp/obj/
