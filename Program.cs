@@ -1,9 +1,9 @@
-// Fix Linux inotify limit in cloud containers (Render, Docker)
-Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
-
 using InterviewBackend.Models;
 using InterviewBackend.Services;
 using Microsoft.AspNetCore.Http.Features;
+
+// Fix Linux inotify limit in cloud containers (Render, Docker)
+Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -59,7 +59,7 @@ app.MapControllers();
 
 // Automatically launch Native Stealth Window on startup if running on Windows desktop
 var stealthManager = app.Services.GetRequiredService<IStealthWindowManager>();
-Task.Run(async () =>
+_ = Task.Run(async () =>
 {
     await Task.Delay(1200);
     stealthManager.LaunchStealthWindow();
