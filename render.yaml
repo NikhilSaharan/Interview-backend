@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: interview-backend
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: oregon
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: Gemini__ApiKey
+        sync: false
+      - key: Gemini__Model
+        value: gemini-3.1-flash-lite
+      - key: Cors__AllowedOrigins__0
+        value: http://localhost:5173
+      - key: Cors__AllowedOrigins__1
+        value: https://your-frontend-app.vercel.app
