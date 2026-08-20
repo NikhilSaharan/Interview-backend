@@ -1,8 +1,15 @@
+// Fix Linux inotify limit in cloud containers (Render, Docker)
+Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
+
 using InterviewBackend.Models;
 using InterviewBackend.Services;
 using Microsoft.AspNetCore.Http.Features;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure dynamic port for Render / Cloud deployments
+var port = Environment.GetEnvironmentVariable("PORT") ?? "5059";
+builder.WebHost.UseUrls($"http://*:{port}");
 
 // Configure Gemini Settings
 builder.Services.Configure<GeminiSettings>(builder.Configuration.GetSection(GeminiSettings.SectionName));
@@ -14,15 +21,12 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartBodyLengthLimit = 50 * 1024 * 1024; // 50MB
 });
 
-// Configure CORS
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() 
-                     ?? new[] { "http://localhost:5173", "http://localhost:5174", "http://localhost:3000" };
-
+// Configure CORS (Supports localhost and deployed frontend URLs)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins(allowedOrigins)
+        policy.SetIsOriginAllowed(origin => true) // Allow any frontend origin in production
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -42,7 +46,6 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -54,11 +57,11 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-// Automatically launch Native Stealth Window on startup (Always ON, 100% Invisible to Zoom/Teams/Meet)
+// Automatically launch Native Stealth Window on startup if running on Windows desktop
 var stealthManager = app.Services.GetRequiredService<IStealthWindowManager>();
 Task.Run(async () =>
 {
-    await Task.Delay(1200); // Allow server to bind endpoints first
+    await Task.Delay(1200);
     stealthManager.LaunchStealthWindow();
 });
 

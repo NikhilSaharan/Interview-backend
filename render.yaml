@@ -9,6 +9,10 @@ services:
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
+      - key: DOTNET_USE_POLLING_FILE_WATCHER
+        value: "1"
+      - key: DOTNET_EnableDiagnostics
+        value: "0"
       - key: Gemini__ApiKey
         sync: false
       - key: Gemini__Model

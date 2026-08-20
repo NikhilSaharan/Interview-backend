@@ -24,6 +24,9 @@ EXPOSE 8080
 EXPOSE 5059
 EXPOSE 10000
 
+# Fix Linux inotify limit on cloud container hosts (Render, Docker)
+ENV DOTNET_USE_POLLING_FILE_WATCHER=1
+ENV DOTNET_EnableDiagnostics=0
 ENV ASPNETCORE_ENVIRONMENT=Production
 
 COPY --from=build /app/publish .
