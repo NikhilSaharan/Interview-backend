@@ -33,10 +33,4 @@
     <Compile Include="..\Infra\Diagnostics\Errors\NijexExceptions.cs" Link="Infra\NijexExceptions.cs" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Content Include="..\Infra\Configuration\appsettings*.json" Link="Infra\Configuration\%(Filename)%(Extension)">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </Content>
-  </ItemGroup>
-
 </Project>
