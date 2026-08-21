@@ -13,20 +13,38 @@ static class Program
 
     private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
 
+    // Production Live Frontend URL (Deployed on Vercel)
+    private const string LIVE_FRONTEND_URL = "https://interview-frontend-swart.vercel.app/popup.html";
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        // Target URL: Default to live Vercel popup, or override via argument/environment variable
+        string targetUrl = LIVE_FRONTEND_URL;
+        if (args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) && args[0].StartsWith("http"))
+        {
+            targetUrl = args[0].Trim();
+        }
+        else
+        {
+            string? envUrl = Environment.GetEnvironmentVariable("DSA_MENTOR_URL");
+            if (!string.IsNullOrWhiteSpace(envUrl))
+            {
+                targetUrl = envUrl.Trim();
+            }
+        }
+
         var form = new Form
         {
             Text = "🛡️ DSA Mentor — Stealth Copilot (100% Invisible to Screen Share)",
             Width = 480,
-            Height = 800,
+            Height = 820,
             StartPosition = FormStartPosition.Manual,
-            Location = new Point(Screen.PrimaryScreen!.WorkingArea.Width - 500, 40),
+            Location = new Point(Screen.PrimaryScreen!.WorkingArea.Width - 500, 35),
             TopMost = true,
             ShowInTaskbar = true,
             BackColor = Color.FromArgb(8, 12, 20),
@@ -45,6 +63,7 @@ static class Program
 
         form.HandleCreated += (s, e) =>
         {
+            // Apply Windows OS level capture exclusion (100% invisible to Zoom, Teams, Meet, OBS)
             SetWindowDisplayAffinity(form.Handle, WDA_EXCLUDEFROMCAPTURE);
         };
 
@@ -56,11 +75,11 @@ static class Program
                 await webView.EnsureCoreWebView2Async();
                 webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 webView.CoreWebView2.Settings.AreDevToolsEnabled = false;
-                webView.Source = new Uri("http://localhost:5173/popup.html");
+                webView.Source = new Uri(targetUrl);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Please ensure frontend is running at http://localhost:5173\n\nError: " + ex.Message, "DSA Mentor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show($"Could not connect to:\n{targetUrl}\n\nError: {ex.Message}", "DSA Mentor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         };
 
