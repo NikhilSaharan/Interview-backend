@@ -32,12 +32,17 @@ static class Program
         }
 
         // 2. Hardware-Locked License Verification
-        if (!LicenseManager.IsActivated(out _))
+        if (!LicenseManager.IsActivated(out string? errorReason))
         {
+            if (!string.IsNullOrWhiteSpace(errorReason) && errorReason.Contains("REVOKED"))
+            {
+                MessageBox.Show(errorReason, "Access Denied", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
             using var activationDialog = new ActivationForm();
             if (activationDialog.ShowDialog() != DialogResult.OK)
             {
-                // User cancelled or closed without activating
                 return;
             }
         }
@@ -58,10 +63,10 @@ static class Program
             }
         }
 
-        // 3. Launch Hardware-Protected Stealth Window
+        // 3. Launch Translucent, Hardware-Protected Stealth Window
         var form = new Form
         {
-            Text = "🛡️ DSA Mentor — Stealth Copilot (100% Invisible to Screen Share)",
+            Text = "🛡️ DSA Mentor — Translucent Stealth Copilot (100% Invisible to Screen Share)",
             Width = 480,
             Height = 820,
             StartPosition = FormStartPosition.Manual,
@@ -71,13 +76,15 @@ static class Program
             BackColor = Color.FromArgb(8, 12, 20),
             ForeColor = Color.White,
             FormBorderStyle = FormBorderStyle.Sizable,
-            MinimumSize = new Size(380, 500)
+            MinimumSize = new Size(380, 500),
+            Opacity = 0.90 // Translucent see-through window
         };
 
         var webView = new WebView2
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.FromArgb(8, 12, 20)
+            BackColor = Color.FromArgb(8, 12, 20),
+            DefaultBackgroundColor = Color.Transparent
         };
 
         form.Controls.Add(webView);
