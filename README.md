@@ -1,58 +1,51 @@
-# DSA Mentor & Technical Interview Coach - Backend (.NET 10)
+# Nijex AI — Technical Interview Coach & Real-Time Copilot Backend (.NET 10)
 
-This is the backend API for the AI-Powered DSA Mentor and Technical Interview Coach application. It connects to Google Gemini Vision API to analyze screen captures of DSA coding problems and stream real-time solutions with line-by-line breakdowns and complexity analysis.
+This is the backend Web API for Nijex AI. It connects to Google Gemini Vision AI to analyze technical interview questions, coding screenshots, and system architecture questions, streaming real-time solutions via Server-Sent Events (SSE).
 
 ---
 
 ## 🚀 Tech Stack
 - **Framework**: ASP.NET Core Web API (.NET 10)
-- **AI/LLM**: Google Gemini Vision (`gemini-2.0-flash-lite` / `3.1 Flash Lite`)
-- **Streaming**: Server-Sent Events (SSE) for low-latency token streaming
-- **Architecture**: Controller-based Web API with memory session manager
+- **AI Integration**: Google Gemini Vision (`gemini-3.1-flash-lite`)
+- **Streaming Protocol**: Server-Sent Events (SSE)
+- **Architecture**: Enterprise Vertical Slice with FluentValidation, Mapster, and Serilog
 
 ---
 
-## ⚙️ Configuration
+## ⚙️ Configuration (`Infra/Configuration/`)
 
-### Setting your Google Gemini API Key
+Configure your secrets in `Infra/Configuration/appsettings.Development.json` or via environment variables:
 
-You can configure your Gemini API Key in either of two ways:
-
-#### Option 1: `appsettings.Development.json`
 ```json
 {
-  "Gemini": {
-    "ApiKey": "AIzaSy...",
-    "Model": "gemini-2.0-flash-lite"
+  "admin": {
+    "master_pin": "3666",
+    "salt_key": "NIJEX_STEALTH_CORE_SECURE_SALT_991823_v1"
+  },
+  "gemini": {
+    "api_key": "AIzaSy...",
+    "model": "gemini-3.1-flash-lite"
+  },
+  "client": {
+    "backend_url": "https://interview-backend-lr88.onrender.com/admin/devices",
+    "frontend_url": "https://interview-frontend-swart.vercel.app/popup.html"
   }
 }
 ```
-
-#### Option 2: Environment Variable
-```powershell
-$env:GEMINI_API_KEY="AIzaSy..."
-# Optional:
-$env:GEMINI_MODEL="gemini-2.0-flash-lite"
-```
-
----
-
-## 🏃 Running the Backend
-
-```bash
-# In Interview-backend directory:
-dotnet run --urls "http://localhost:5059"
-```
-
-The API will be available at `http://localhost:5059` and Swagger/OpenAPI docs at `http://localhost:5059/openapi/v1.json`.
 
 ---
 
 ## 📡 API Endpoints
 
-- `GET /api/dsa/health` — Check backend and Gemini API key status.
-- `POST /api/dsa/analyze-stream` — Real-time SSE streaming problem analysis from base64 screenshot.
-- `POST /api/dsa/chat-followup-stream` — Real-time SSE streaming for multi-turn Q&A and dry-runs.
-- `GET /api/dsa/sessions` — Retrieve all active problem sessions.
-- `GET /api/dsa/sessions/{sessionId}` — Retrieve conversation history for a session.
-- `DELETE /api/dsa/sessions/{sessionId}` — Remove a session from memory.
+### Nijex AI Chat (`/nijex/chat`)
+- `POST /nijex/chat/analyze-stream` — Multimodal vision analysis streaming solution.
+- `POST /nijex/chat/followup-stream` — Multi-turn conversational interview follow-ups.
+- `GET /nijex/chat/sessions` — Retrieve active interview sessions.
+- `GET /nijex/chat/sessions/{session_id}` — Session details.
+- `DELETE /nijex/chat/sessions/{session_id}` — Delete session.
+
+### Admin Device Manager (`/admin/devices`)
+- `POST /admin/devices/register` — Register or heartbeat client device.
+- `GET /admin/devices/check?deviceId={id}` — Verify machine authorization status.
+- `GET /admin/devices/list?pin={pin}` — List connected candidate laptops (Admin only).
+- `POST /admin/devices/toggle-access` — Remotely block or unblock machine access.

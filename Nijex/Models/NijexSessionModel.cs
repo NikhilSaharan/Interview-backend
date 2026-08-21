@@ -1,0 +1,40 @@
+using System;
+using System.Collections.Generic;
+
+namespace InterviewBackend.Nijex;
+
+/// <summary>
+/// Domain model representing an interactive AI solving and chat session.
+/// </summary>
+public class NijexSessionModel
+{
+    /// <summary>
+    /// Unique session identifier.
+    /// </summary>
+    public string session_id { get; set; } = Guid.NewGuid().ToString();
+
+    /// <summary>
+    /// Target programming language for the solution.
+    /// </summary>
+    public string target_language { get; set; } = "C++";
+
+    /// <summary>
+    /// Optional problem title extracted from the screenshot.
+    /// </summary>
+    public string? problem_title { get; set; }
+
+    /// <summary>
+    /// Session creation timestamp.
+    /// </summary>
+    public DateTime created_at { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Last interaction timestamp.
+    /// </summary>
+    public DateTime last_updated_at { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Chronological list of chat messages within this session.
+    /// </summary>
+    public List<NijexMessageModel> messages { get; set; } = [];
+}

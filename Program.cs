@@ -1,69 +1,22 @@
-using InterviewBackend.Models;
-using InterviewBackend.Services;
-using Microsoft.AspNetCore.Http.Features;
+using InterviewBackend.Extensions;
+using InterviewBackend.Infra.AspNet.Bootstrap;
+using Microsoft.AspNetCore.Builder;
 
-// Fix Linux inotify limit in cloud containers (Render, Docker)
-Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
+// Step 1: Pre-builder environment initialization & Serilog bootstrap
+MicroserviceBootstrap.Init("InterviewBackend");
 
+// Step 2: Create WebApplicationBuilder
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure dynamic port for Render / Cloud deployments
-var port = Environment.GetEnvironmentVariable("PORT") ?? "5059";
-builder.WebHost.UseUrls($"http://*:{port}");
+// Step 3: Register application feature modules
+builder.Services.AddInterviewBackendModules();
 
-// Configure Gemini Settings
-builder.Services.Configure<GeminiSettings>(builder.Configuration.GetSection(GeminiSettings.SectionName));
+// Step 4: Register shared enterprise infrastructure defaults
+builder.AddMicroserviceDefaults(new MicroserviceOptions { port = 5059 });
 
-// Configure Large Payload support for Base64 screenshots
-builder.Services.Configure<FormOptions>(options =>
-{
-    options.ValueLengthLimit = int.MaxValue;
-    options.MultipartBodyLengthLimit = 50 * 1024 * 1024; // 50MB
-});
-
-// Configure CORS (Supports localhost and deployed frontend URLs)
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("AllowFrontend", policy =>
-    {
-        policy.SetIsOriginAllowed(origin => true) // Allow any frontend origin in production
-              .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
-    });
-});
-
-// Register Application Services
-builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
-builder.Services.AddSingleton<IStealthWindowManager, StealthWindowManager>();
-builder.Services.AddSingleton<IDeviceRegistryService, DeviceRegistryService>();
-builder.Services.AddHttpClient<IGeminiVisionService, GeminiVisionService>(client =>
-{
-    client.Timeout = TimeSpan.FromMinutes(3); // Extended timeout for LLM inference
-});
-
-builder.Services.AddControllers();
-builder.Services.AddOpenApi();
-
+// Step 5: Build and configure HTTP request pipeline
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
-
-app.UseCors("AllowFrontend");
-
-app.UseAuthorization();
-
-app.MapControllers();
-
-// Automatically launch Native Stealth Window on startup if running on Windows desktop
-var stealthManager = app.Services.GetRequiredService<IStealthWindowManager>();
-_ = Task.Run(async () =>
-{
-    await Task.Delay(1200);
-    stealthManager.LaunchStealthWindow();
-});
+app.UseMicroserviceDefaults();
 
 app.Run();

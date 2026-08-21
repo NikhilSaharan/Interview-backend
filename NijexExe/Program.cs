@@ -1,0 +1,73 @@
+using System;
+using System.Linq;
+using System.Windows.Forms;
+using InterviewBackend.Infra.Configuration;
+using NijexExe.Forms;
+using NijexExe.Licensing;
+
+namespace NijexExe;
+
+/// <summary>
+/// Application entry point for Nijex Desktop Stealth Client.
+/// </summary>
+public static class Program
+{
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        // 1. Initialize Strongly-Typed Configuration & Windows Forms environment
+        AppSettings.Init();
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+
+        // 2. Admin & Device Management Mode
+        if (args.Any(a => a.Equals("--admin", StringComparison.OrdinalIgnoreCase) || a.Equals("--keygen", StringComparison.OrdinalIgnoreCase)))
+        {
+            Application.Run(new AdminManagerForm());
+            return;
+        }
+
+        // 3. Hardware-Locked License Verification
+        if (!LicenseManager.IsActivated(out string? error_reason))
+        {
+            if (!string.IsNullOrWhiteSpace(error_reason) && error_reason.Contains("REVOKED"))
+            {
+                MessageBox.Show(
+                    $"⛔ ACCESS HAS BEEN REVOKED BY THE ADMINISTRATOR!\n\nReason: {error_reason}\n\nContact the Administrator to restore machine access.",
+                    "Nijex AI — Access Blocked",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Stop
+                );
+                return;
+            }
+
+            var activation_form = new ActivationForm(error_reason);
+            if (activation_form.ShowDialog() != DialogResult.OK)
+            {
+                return;
+            }
+        }
+
+        // 4. Resolve Target Frontend URL from configuration or arguments
+        string target_url = AppSettings.values.client.frontend_url;
+        string? url_arg = args.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || a.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(url_arg))
+        {
+            target_url = url_arg.Trim();
+        }
+        else
+        {
+            string? env_url = Environment.GetEnvironmentVariable("NIJEX_APP_URL");
+            if (!string.IsNullOrWhiteSpace(env_url))
+            {
+                target_url = env_url.Trim();
+            }
+        }
+
+        // 5. Launch Translucent, Screen-Share Protected Stealth Window
+        var overlay_form = new StealthOverlayForm(target_url);
+        Application.Run(overlay_form);
+    }
+}
