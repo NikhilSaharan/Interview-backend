@@ -21,8 +21,12 @@ public static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
-        // 2. Admin & Device Management Mode
-        if (args.Any(a => a.Equals("--admin", StringComparison.OrdinalIgnoreCase) || a.Equals("--keygen", StringComparison.OrdinalIgnoreCase)))
+        // 2. Admin & Device Management Mode (via filename or --admin argument)
+        string process_name = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
+        bool is_admin_mode = process_name.Contains("Admin", StringComparison.OrdinalIgnoreCase)
+            || args.Any(a => a.Equals("--admin", StringComparison.OrdinalIgnoreCase) || a.Equals("--keygen", StringComparison.OrdinalIgnoreCase));
+
+        if (is_admin_mode)
         {
             Application.Run(new AdminManagerForm());
             return;

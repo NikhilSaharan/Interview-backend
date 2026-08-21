@@ -41,13 +41,26 @@ public class AdminController(AdminService admin_service) : ControllerBase
     }
 
     /// <summary>
-    /// Toggles access authorization for a target laptop.
+    /// Generates a hardware license key using Render's secret salt and validates the Master PIN.
     /// </summary>
-    [HttpPost("toggle-access")]
-    public IResult ToggleAccess(DeviceAccessToggleDto dto)
+    [HttpPost("generate-key")]
+    public IResult GenerateKey(DeviceKeyGenerateDto dto)
     {
-        bool success = admin_service.ToggleDeviceAccess(dto);
-        var result = new { success, device_id = dto.device_id, is_revoked = dto.is_revoked };
-        return TypedResults.Ok<object>(result);
+        string license_key = admin_service.GenerateDeviceKey(dto);
+        return TypedResults.Ok(new { success = true, device_id = dto.device_id, license_key });
+    }
+
+    /// <summary>
+    /// Verifies a candidate machine's license key against Render's secret salt.
+    /// </summary>
+    [HttpPost("verify-key")]
+    public IResult VerifyKey(DeviceKeyVerifyDto dto)
+    {
+        bool is_valid = admin_service.VerifyDeviceKey(dto);
+        if (!is_valid)
+        {
+            return TypedResults.BadRequest(new { success = false, message = "Invalid License Key signature." });
+        }
+        return TypedResults.Ok(new { success = true, device_id = dto.device_id, message = "Device authorized successfully." });
     }
 }

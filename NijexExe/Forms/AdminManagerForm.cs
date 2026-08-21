@@ -23,6 +23,7 @@ public class AdminManagerForm : Form
     private Label _status_label = null!;
     private Button _copy_btn = null!;
     private DataGridView _devices_grid = null!;
+    private Button _generate_btn = null!;
     private Button _refresh_devices_btn = null!;
     private Button _revoke_btn = null!;
     private Button _restore_btn = null!;
@@ -104,7 +105,7 @@ public class AdminManagerForm : Form
         };
         Controls.Add(_device_id_input);
 
-        var generate_btn = new Button
+        _generate_btn = new Button
         {
             Text = "🔑 Generate Key",
             Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
@@ -115,9 +116,9 @@ public class AdminManagerForm : Form
             Size = new Size(155, 29),
             Cursor = Cursors.Hand
         };
-        generate_btn.FlatAppearance.BorderSize = 0;
-        generate_btn.Click += (s, e) => _HandleKeyGeneration();
-        Controls.Add(generate_btn);
+        _generate_btn.FlatAppearance.BorderSize = 0;
+        _generate_btn.Click += (s, e) => _HandleKeyGeneration();
+        Controls.Add(_generate_btn);
 
         // Generated Key Output
         var out_label = new Label
@@ -318,7 +319,7 @@ public class AdminManagerForm : Form
         Controls.Add(_devices_status_label);
     }
 
-    private void _HandleKeyGeneration()
+    private async void _HandleKeyGeneration()
     {
         string pin = _pin_input.Text.Trim();
         string device_id = _device_id_input.Text.Trim();
@@ -339,16 +340,24 @@ public class AdminManagerForm : Form
 
         try
         {
-            string key = LicenseManager.GenerateLicenseKey(device_id, pin);
+            _generate_btn.Enabled = false;
+            _status_label.ForeColor = Color.FromArgb(148, 163, 184);
+            _status_label.Text = "⏳ Contacting Render cloud server...";
+
+            string key = await LicenseManager.GenerateLicenseKeyOnlineAsync(device_id, pin);
             _output_key_box.Text = key;
             _copy_btn.Enabled = true;
             _status_label.ForeColor = Color.FromArgb(52, 211, 153);
-            _status_label.Text = "✅ License Key generated successfully for hardware device!";
+            _status_label.Text = "✅ License Key generated successfully from Render Cloud!";
         }
         catch (Exception ex)
         {
             _status_label.ForeColor = Color.FromArgb(244, 63, 94);
             _status_label.Text = "❌ " + ex.Message;
+        }
+        finally
+        {
+            _generate_btn.Enabled = true;
         }
     }
 

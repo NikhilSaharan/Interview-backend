@@ -150,6 +150,65 @@ public partial class AdminService
         return true;
     }
 
+    /// <summary>
+    /// Generates a deterministic license key using Render's secret salt and validates the Master PIN.
+    /// </summary>
+    public string GenerateDeviceKey(DeviceKeyGenerateDto dto)
+    {
+        _ValidateAdminPin(dto.pin);
+
+        string salt = AppSettings.values.admin.salt_key;
+        if (string.IsNullOrWhiteSpace(salt))
+        {
+            salt = "NIJEX_STEALTH_CORE_SECURE_SALT_991823_v1";
+        }
+
+        string clean_device_id = dto.device_id.Trim().ToUpperInvariant().Replace("-", "").Replace("DEV", "");
+        byte[] key_bytes = System.Text.Encoding.UTF8.GetBytes(salt);
+
+        using var hmac = new System.Security.Cryptography.HMACSHA256(key_bytes);
+        byte[] hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(clean_device_id));
+        string hex = Convert.ToHexString(hash).ToUpperInvariant();
+
+        return $"NIJEX-{hex.Substring(0, 4)}-{hex.Substring(4, 4)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}";
+    }
+
+    /// <summary>
+    /// Validates a license key provided by a candidate against the server's cryptographic salt.
+    /// </summary>
+    public bool VerifyDeviceKey(DeviceKeyVerifyDto dto)
+    {
+        string salt = AppSettings.values.admin.salt_key;
+        if (string.IsNullOrWhiteSpace(salt))
+        {
+            salt = "NIJEX_STEALTH_CORE_SECURE_SALT_991823_v1";
+        }
+
+        string clean_device_id = dto.device_id.Trim().ToUpperInvariant().Replace("-", "").Replace("DEV", "");
+        byte[] key_bytes = System.Text.Encoding.UTF8.GetBytes(salt);
+
+        using var hmac = new System.Security.Cryptography.HMACSHA256(key_bytes);
+        byte[] hash = hmac.ComputeHash(System.Text.Encoding.UTF8.GetBytes(clean_device_id));
+        string hex = Convert.ToHexString(hash).ToUpperInvariant();
+
+        string expected_key = $"NIJEX-{hex.Substring(0, 4)}-{hex.Substring(4, 4)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}";
+        bool is_valid = string.Equals(expected_key, dto.license_key.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        if (is_valid)
+        {
+            // Auto register/update device in live registry
+            RegisterDevice(new DeviceRegisterDto
+            {
+                device_id = dto.device_id,
+                machine_name = dto.machine_name,
+                user_name = dto.user_name,
+                os_version = dto.os_version
+            });
+        }
+
+        return is_valid;
+    }
+
     private static void _ValidateAdminPin(string pin)
     {
         string expected_pin = AppSettings.values.admin.master_pin;

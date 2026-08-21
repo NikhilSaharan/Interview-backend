@@ -173,7 +173,7 @@ public class ActivationForm : Form
         Controls.Add(close_btn);
     }
 
-    private void _HandleActivation()
+    private async void _HandleActivation()
     {
         string key = _key_input.Text.Trim();
         if (string.IsNullOrWhiteSpace(key))
@@ -182,9 +182,13 @@ public class ActivationForm : Form
             return;
         }
 
-        if (LicenseManager.VerifyLicenseKey(_device_id, key))
+        _activate_btn.Enabled = false;
+        _error_label.ForeColor = Color.FromArgb(148, 163, 184);
+        _error_label.Text = "⏳ Verifying license key with cloud server...";
+
+        bool success = await LicenseManager.VerifyAndActivateLicenseOnlineAsync(key);
+        if (success)
         {
-            LicenseManager.SaveLicense(key);
             MessageBox.Show(
                 "✅ License activated successfully!\n\nNijex AI Copilot will now launch.",
                 "Activation Success",
@@ -196,7 +200,9 @@ public class ActivationForm : Form
         }
         else
         {
-            _error_label.Text = "❌ Invalid License Key! The key does not match this hardware ID.";
+            _activate_btn.Enabled = true;
+            _error_label.ForeColor = Color.FromArgb(244, 63, 94);
+            _error_label.Text = "❌ Invalid License Key! Verification denied by cloud server.";
         }
     }
 }

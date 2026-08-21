@@ -10,7 +10,7 @@ using InterviewBackend.Infra.Configuration;
 namespace NijexExe.Licensing;
 
 /// <summary>
-/// Handles offline cryptographic verification, local license persistence, and remote cloud validation.
+/// Handles Render-powered online licensing, local encrypted persistence, and remote cloud validation.
 /// </summary>
 public static class LicenseManager
 {
@@ -20,57 +20,69 @@ public static class LicenseManager
     );
 
     private static readonly string _license_file_path = Path.Combine(_license_directory, "license.dat");
-    private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(10) };
 
     /// <summary>
-    /// Generates a hardware-locked license key using HMAC-SHA256.
+    /// Generates a hardware license key by calling the Render cloud backend securely.
     /// </summary>
-    public static string GenerateLicenseKey(string deviceId, string masterPin)
+    public static async Task<string> GenerateLicenseKeyOnlineAsync(string deviceId, string masterPin)
     {
-        string expected_pin = AppSettings.values.admin.master_pin;
-        if (masterPin.Trim() != expected_pin.Trim())
+        var payload = new
         {
-            throw new UnauthorizedAccessException("Invalid Master PIN! Key generation denied.");
+            pin = masterPin.Trim(),
+            device_id = deviceId.Trim()
+        };
+
+        var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        var response = await _http_client.PostAsync($"{AppSettings.values.client.backend_url}/generate-key", content);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string err = await response.Content.ReadAsStringAsync();
+            throw new UnauthorizedAccessException("Key Generation Denied: Invalid Master PIN or server connection failure.");
         }
 
-        string clean_device_id = deviceId.Trim().ToUpperInvariant().Replace("-", "").Replace("DEV", "");
-        byte[] key_bytes = Encoding.UTF8.GetBytes(AppSettings.values.admin.salt_key + masterPin.Trim());
+        string json = await response.Content.ReadAsStringAsync();
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("license_key", out var keyProp))
+        {
+            return keyProp.GetString()!;
+        }
 
-        using var hmac = new HMACSHA256(key_bytes);
-        byte[] hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(clean_device_id));
-        string hex = Convert.ToHexString(hash).ToUpperInvariant();
-
-        string license_key = $"NIJEX-{hex.Substring(0, 4)}-{hex.Substring(4, 4)}-{hex.Substring(8, 4)}-{hex.Substring(12, 4)}";
-        return license_key;
+        throw new Exception("Malformed key generation response from server.");
     }
 
     /// <summary>
-    /// Verifies if a given license key is valid for this machine.
+    /// Verifies candidate's license key with Render cloud backend and activates this machine.
     /// </summary>
-    public static bool VerifyLicenseKey(string deviceId, string licenseKey)
+    public static async Task<bool> VerifyAndActivateLicenseOnlineAsync(string licenseKey)
     {
-        if (string.IsNullOrWhiteSpace(licenseKey) || string.IsNullOrWhiteSpace(deviceId))
+        string device_id = HardwareFingerprint.GetDeviceId();
+        var payload = new
+        {
+            device_id,
+            license_key = licenseKey.Trim().ToUpperInvariant(),
+            machine_name = Environment.MachineName,
+            user_name = Environment.UserName,
+            os_version = Environment.OSVersion.ToString()
+        };
+
+        var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        var response = await _http_client.PostAsync($"{AppSettings.values.client.backend_url}/verify-key", content);
+
+        if (!response.IsSuccessStatusCode)
         {
             return false;
         }
 
-        try
-        {
-            string expected_key = GenerateLicenseKey(deviceId, AppSettings.values.admin.master_pin);
-            string provided_key = licenseKey.Trim().ToUpperInvariant();
-            bool is_match = string.Equals(expected_key, provided_key, StringComparison.OrdinalIgnoreCase);
-            return is_match;
-        }
-        catch
-        {
-            return false;
-        }
+        SaveLicenseLocally(licenseKey);
+        return true;
     }
 
     /// <summary>
-    /// Encrypts and persists the license locally using Windows DPAPI and registers with cloud backend.
+    /// Encrypts and persists the license locally using Windows DPAPI.
     /// </summary>
-    public static void SaveLicense(string licenseKey)
+    public static void SaveLicenseLocally(string licenseKey)
     {
         string device_id = HardwareFingerprint.GetDeviceId();
         string payload = $"{device_id}|{licenseKey.Trim().ToUpperInvariant()}|{DateTime.UtcNow:O}";
@@ -84,24 +96,6 @@ public static class LicenseManager
         }
 
         File.WriteAllBytes(_license_file_path, encrypted_bytes);
-
-        // Register device asynchronously with cloud server
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var body = JsonSerializer.Serialize(new
-                {
-                    device_id,
-                    machine_name = Environment.MachineName,
-                    user_name = Environment.UserName,
-                    os_version = Environment.OSVersion.ToString()
-                });
-                var content = new StringContent(body, Encoding.UTF8, "application/json");
-                await _http_client.PostAsync($"{AppSettings.values.client.backend_url}/register", content);
-            }
-            catch { }
-        });
     }
 
     /// <summary>
@@ -141,14 +135,7 @@ public static class LicenseManager
                 return false;
             }
 
-            // 2. Cryptographic Signature Check
-            if (!VerifyLicenseKey(current_device_id, saved_key))
-            {
-                errorReason = "Invalid license key signature.";
-                return false;
-            }
-
-            // 3. Remote Cloud Revocation Check
+            // 2. Remote Cloud Revocation Check
             try
             {
                 var task = _http_client.GetAsync($"{AppSettings.values.client.backend_url}/check?deviceId={Uri.EscapeDataString(current_device_id)}");
