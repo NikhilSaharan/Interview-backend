@@ -36,6 +36,7 @@ builder.Services.AddCors(options =>
 // Register Application Services
 builder.Services.AddSingleton<ISessionMemoryService, SessionMemoryService>();
 builder.Services.AddSingleton<IStealthWindowManager, StealthWindowManager>();
+builder.Services.AddSingleton<IDeviceRegistryService, DeviceRegistryService>();
 builder.Services.AddHttpClient<IGeminiVisionService, GeminiVisionService>(client =>
 {
     client.Timeout = TimeSpan.FromMinutes(3); // Extended timeout for LLM inference

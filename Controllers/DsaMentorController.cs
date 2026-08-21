@@ -15,17 +15,20 @@ public class DsaMentorController : ControllerBase
     private readonly IGeminiVisionService _geminiService;
     private readonly ISessionMemoryService _sessionService;
     private readonly IStealthWindowManager _stealthManager;
+    private readonly IDeviceRegistryService _deviceService;
     private readonly ILogger<DsaMentorController> _logger;
 
     public DsaMentorController(
         IGeminiVisionService geminiService,
         ISessionMemoryService sessionService,
         IStealthWindowManager stealthManager,
+        IDeviceRegistryService deviceService,
         ILogger<DsaMentorController> logger)
     {
         _geminiService = geminiService;
         _sessionService = sessionService;
         _stealthManager = stealthManager;
+        _deviceService = deviceService;
         _logger = logger;
     }
 
@@ -58,29 +61,91 @@ public class DsaMentorController : ControllerBase
         return Ok(new { isOpen = _stealthManager.IsStealthWindowOpen() });
     }
 
-    [HttpPost("analyze-stream")]
-    public async Task AnalyzeProblemStream([FromBody] AnalyzeProblemRequest request, CancellationToken cancellationToken)
+    // =========================================================================
+    // Device Management & Remote Access Control Endpoints
+    // =========================================================================
+
+    [HttpPost("devices/register")]
+    public ActionResult<RegisteredDevice> RegisterDevice([FromBody] RegisterDeviceRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.ImageBase64))
+        if (string.IsNullOrWhiteSpace(request.DeviceId))
         {
-            Response.StatusCode = StatusCodes.Status400BadRequest;
-            await Response.WriteAsync("Image is required for problem analysis.", cancellationToken);
+            return BadRequest(new { error = "DeviceId is required." });
+        }
+        var device = _deviceService.RegisterOrUpdate(request);
+        return Ok(device);
+    }
+
+    [HttpGet("devices/check")]
+    public IActionResult CheckDeviceStatus([FromQuery] string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return BadRequest(new { error = "DeviceId is required." });
+        }
+        var (isAllowed, isRevoked, reason) = _deviceService.CheckDeviceStatus(deviceId);
+        return Ok(new { isAllowed, isRevoked, reason });
+    }
+
+    [HttpGet("devices/admin-list")]
+    public IActionResult GetAdminDeviceList([FromQuery] string pin)
+    {
+        if (!_deviceService.ValidateAdminPin(pin))
+        {
+            return Unauthorized(new { error = "Invalid Master PIN!" });
+        }
+        var devices = _deviceService.GetAllDevices();
+        return Ok(devices);
+    }
+
+    [HttpPost("devices/admin-toggle-access")]
+    public IActionResult ToggleDeviceAccess([FromBody] ToggleDeviceAccessRequest request)
+    {
+        if (!_deviceService.ValidateAdminPin(request.Pin))
+        {
+            return Unauthorized(new { error = "Invalid Master PIN!" });
+        }
+        var success = _deviceService.ToggleDeviceRevocation(request.DeviceId, request.IsRevoked, request.Reason);
+        if (!success)
+        {
+            return NotFound(new { error = "Device not found." });
+        }
+        return Ok(new { success = true, deviceId = request.DeviceId, isRevoked = request.IsRevoked });
+    }
+
+    // =========================================================================
+    // Streaming Problem Analysis via Server-Sent Events (SSE)
+    // =========================================================================
+
+    [HttpPost("analyze-stream")]
+    public async Task StreamAnalyzeProblem([FromBody] AnalyzeProblemRequest request, CancellationToken cancellationToken)
+    {
+        Response.Headers.Append("Content-Type", "text/event-stream");
+        Response.Headers.Append("Cache-Control", "no-cache");
+        Response.Headers.Append("Connection", "keep-alive");
+
+        if (!_geminiService.IsApiKeyConfigured())
+        {
+            var err = JsonSerializer.Serialize(new { error = "Gemini API Key is not configured. Please set your GEMINI_API_KEY in appsettings.json or as an environment variable to analyze coding screenshots." });
+            await Response.WriteAsync($"event: error\ndata: {err}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
             return;
         }
 
         var session = _sessionService.GetOrCreateSession(request.SessionId, request.TargetLanguage);
         session.TargetLanguage = request.TargetLanguage;
 
-        Response.ContentType = "text/event-stream";
-        Response.Headers.CacheControl = "no-cache";
-        Response.Headers.Connection = "keep-alive";
-
-        var fullResponseBuilder = new StringBuilder();
-
-        // Send initial metadata event with sessionId
-        var initMeta = JsonSerializer.Serialize(new { sessionId = session.SessionId, targetLanguage = session.TargetLanguage });
-        await Response.WriteAsync($"event: init\ndata: {initMeta}\n\n", cancellationToken);
+        // Send initialization event
+        var initPayload = JsonSerializer.Serialize(new
+        {
+            sessionId = session.SessionId,
+            language = session.TargetLanguage,
+            model = _geminiService.GetCurrentModel()
+        });
+        await Response.WriteAsync($"event: init\ndata: {initPayload}\n\n", cancellationToken);
         await Response.Body.FlushAsync(cancellationToken);
+
+        var responseAccumulator = new StringBuilder();
 
         try
         {
@@ -90,40 +155,38 @@ public class DsaMentorController : ControllerBase
                 request.AdditionalInstructions,
                 cancellationToken))
             {
-                fullResponseBuilder.Append(chunk);
-
-                var data = JsonSerializer.Serialize(new { chunk });
-                await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+                responseAccumulator.Append(chunk);
+                var chunkPayload = JsonSerializer.Serialize(new { chunk });
+                await Response.WriteAsync($"event: chunk\ndata: {chunkPayload}\n\n", cancellationToken);
                 await Response.Body.FlushAsync(cancellationToken);
             }
 
-            // Save conversation state
+            // Save completed interaction to memory
+            var fullResponse = responseAccumulator.ToString();
             _sessionService.AddMessage(session.SessionId, new ChatSessionMessage
             {
                 Role = "user",
-                Text = string.IsNullOrWhiteSpace(request.AdditionalInstructions)
-                    ? $"[Problem Screenshot Submitted in {request.TargetLanguage}]"
-                    : $"[Problem Screenshot Submitted in {request.TargetLanguage}] Note: {request.AdditionalInstructions}",
+                Text = string.IsNullOrWhiteSpace(request.AdditionalInstructions) ? "[Screenshot Analysis]" : request.AdditionalInstructions,
                 ImageBase64 = request.ImageBase64
             });
-
             _sessionService.AddMessage(session.SessionId, new ChatSessionMessage
             {
                 Role = "model",
-                Text = fullResponseBuilder.ToString()
+                Text = fullResponse
             });
 
-            // Signal stream completion
-            await Response.WriteAsync("event: done\ndata: {}\n\n", cancellationToken);
+            // Send done event
+            var donePayload = JsonSerializer.Serialize(new { sessionId = session.SessionId, complete = true });
+            await Response.WriteAsync($"event: done\ndata: {donePayload}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("Streaming request was cancelled by client.");
+            _logger.LogInformation("Streaming was cancelled by client.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error while streaming problem analysis");
+            _logger.LogError(ex, "Error during problem analysis stream");
             var err = JsonSerializer.Serialize(new { error = ex.Message });
             await Response.WriteAsync($"event: error\ndata: {err}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
@@ -131,62 +194,53 @@ public class DsaMentorController : ControllerBase
     }
 
     [HttpPost("chat-followup-stream")]
-    public async Task ChatFollowUpStream([FromBody] ChatFollowUpRequest request, CancellationToken cancellationToken)
+    public async Task StreamChatFollowUp([FromBody] ChatFollowUpRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Message))
+        Response.Headers.Append("Content-Type", "text/event-stream");
+        Response.Headers.Append("Cache-Control", "no-cache");
+        Response.Headers.Append("Connection", "keep-alive");
+
+        if (!_geminiService.IsApiKeyConfigured())
         {
-            Response.StatusCode = StatusCodes.Status400BadRequest;
-            await Response.WriteAsync("Message is required.", cancellationToken);
+            var err = JsonSerializer.Serialize(new { error = "Gemini API Key is not configured." });
+            await Response.WriteAsync($"event: error\ndata: {err}\n\n", cancellationToken);
+            await Response.Body.FlushAsync(cancellationToken);
             return;
         }
 
-        // Auto-create or resume session gracefully
-        var session = _sessionService.GetOrCreateSession(request.SessionId, request.TargetLanguage ?? "C#");
-        if (!string.IsNullOrWhiteSpace(request.TargetLanguage))
-        {
-            session.TargetLanguage = request.TargetLanguage;
-        }
+        var session = _sessionService.GetSession(request.SessionId ?? string.Empty) 
+                      ?? _sessionService.GetOrCreateSession(request.SessionId, request.TargetLanguage ?? "C++");
 
-        Response.ContentType = "text/event-stream";
-        Response.Headers.CacheControl = "no-cache";
-        Response.Headers.Connection = "keep-alive";
-
-        var fullResponseBuilder = new StringBuilder();
-
-        // Send metadata event with sessionId so client stores it
-        var initMeta = JsonSerializer.Serialize(new { sessionId = session.SessionId, targetLanguage = session.TargetLanguage });
-        await Response.WriteAsync($"event: init\ndata: {initMeta}\n\n", cancellationToken);
-        await Response.Body.FlushAsync(cancellationToken);
+        var responseAccumulator = new StringBuilder();
 
         try
         {
             await foreach (var chunk in _geminiService.StreamChatFollowUpAsync(
                 session,
                 request.Message,
-                session.TargetLanguage,
+                request.TargetLanguage,
                 cancellationToken))
             {
-                fullResponseBuilder.Append(chunk);
-
-                var data = JsonSerializer.Serialize(new { chunk });
-                await Response.WriteAsync($"data: {data}\n\n", cancellationToken);
+                responseAccumulator.Append(chunk);
+                var chunkPayload = JsonSerializer.Serialize(new { chunk });
+                await Response.WriteAsync($"event: chunk\ndata: {chunkPayload}\n\n", cancellationToken);
                 await Response.Body.FlushAsync(cancellationToken);
             }
 
-            // Record to conversation history
+            var fullResponse = responseAccumulator.ToString();
             _sessionService.AddMessage(session.SessionId, new ChatSessionMessage
             {
                 Role = "user",
                 Text = request.Message
             });
-
             _sessionService.AddMessage(session.SessionId, new ChatSessionMessage
             {
                 Role = "model",
-                Text = fullResponseBuilder.ToString()
+                Text = fullResponse
             });
 
-            await Response.WriteAsync("event: done\ndata: {}\n\n", cancellationToken);
+            var donePayload = JsonSerializer.Serialize(new { sessionId = session.SessionId, complete = true });
+            await Response.WriteAsync($"event: done\ndata: {donePayload}\n\n", cancellationToken);
             await Response.Body.FlushAsync(cancellationToken);
         }
         catch (OperationCanceledException)

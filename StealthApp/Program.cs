@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.WinForms;
@@ -23,11 +24,30 @@ static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
+        // 1. Admin Key Generator Mode
+        if (args.Any(a => a.Equals("--admin", StringComparison.OrdinalIgnoreCase) || a.Equals("--keygen", StringComparison.OrdinalIgnoreCase)))
+        {
+            Application.Run(new AdminKeygenForm());
+            return;
+        }
+
+        // 2. Hardware-Locked License Verification
+        if (!LicenseManager.IsActivated(out _))
+        {
+            using var activationDialog = new ActivationForm();
+            if (activationDialog.ShowDialog() != DialogResult.OK)
+            {
+                // User cancelled or closed without activating
+                return;
+            }
+        }
+
         // Target URL: Default to live Vercel popup, or override via argument/environment variable
         string targetUrl = LIVE_FRONTEND_URL;
-        if (args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) && args[0].StartsWith("http"))
+        var urlArg = args.FirstOrDefault(a => a.StartsWith("http", StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(urlArg))
         {
-            targetUrl = args[0].Trim();
+            targetUrl = urlArg.Trim();
         }
         else
         {
@@ -38,6 +58,7 @@ static class Program
             }
         }
 
+        // 3. Launch Hardware-Protected Stealth Window
         var form = new Form
         {
             Text = "🛡️ DSA Mentor — Stealth Copilot (100% Invisible to Screen Share)",
