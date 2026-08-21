@@ -38,7 +38,9 @@ bld/
 *.pdb
 *.runtimeconfig.json
 runtimes/
-Launch-Stealth-Copilot.bat
-Start-Stealth-Copilot.bat
+*.bat
+*.zip
+NijexExe/bin/
+NijexExe/obj/
 StealthApp/bin/
 StealthApp/obj/

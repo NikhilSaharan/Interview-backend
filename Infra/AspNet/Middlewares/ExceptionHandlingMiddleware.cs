@@ -23,8 +23,16 @@ public class ExceptionHandlingMiddleware(RequestDelegate next)
         {
             await _next(context);
         }
+        catch (OperationCanceledException)
+        {
+            // Client aborted or closed SSE streaming connection - clean termination
+        }
         catch (Exception ex)
         {
+            if (context.Response.HasStarted)
+            {
+                return;
+            }
             await _HandleExceptionAsync(context, ex);
         }
     }
