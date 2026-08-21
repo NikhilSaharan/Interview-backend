@@ -63,4 +63,15 @@ public class AdminController(AdminService admin_service) : ControllerBase
         }
         return TypedResults.Ok(new { success = true, device_id = dto.device_id, message = "Device authorized successfully." });
     }
+
+    /// <summary>
+    /// Toggles access authorization for a target laptop (Block / Unblock).
+    /// </summary>
+    [HttpPost("toggle-access")]
+    public IResult ToggleAccess(DeviceAccessToggleDto dto)
+    {
+        bool success = admin_service.ToggleDeviceAccess(dto);
+        var result = new { success, device_id = dto.device_id, is_revoked = dto.is_revoked };
+        return TypedResults.Ok<object>(result);
+    }
 }
