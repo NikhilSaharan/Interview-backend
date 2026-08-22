@@ -46,4 +46,9 @@ public class DeviceModel
     /// Timestamp of most recent activity.
     /// </summary>
     public DateTime last_seen_at { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Computes whether the device is currently active/online based on a 45-second heartbeat window.
+    /// </summary>
+    public bool is_online => (DateTime.UtcNow - last_seen_at).TotalSeconds < 45;
 }

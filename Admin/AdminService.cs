@@ -209,10 +209,26 @@ public partial class AdminService
         return is_valid;
     }
 
+    /// <summary>
+    /// Removes a device record from the registered devices registry.
+    /// </summary>
+    public bool DeleteDevice(string deviceId, string pin)
+    {
+        _ValidateAdminPin(pin);
+        string key = deviceId.Trim().ToUpperInvariant();
+        bool removed = _devices.TryRemove(key, out _);
+        if (removed)
+        {
+            _SaveDevicesToDisk();
+        }
+        return removed;
+    }
+
     private static void _ValidateAdminPin(string pin)
     {
         string expected_pin = AppSettings.values.admin.master_pin;
-        if (string.IsNullOrWhiteSpace(pin) || pin.Trim() != expected_pin.Trim())
+
+        if (string.IsNullOrWhiteSpace(expected_pin) || string.IsNullOrWhiteSpace(pin) || !string.Equals(pin.Trim(), expected_pin.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             throw new NijexUnauthorizedException("Invalid Master Admin PIN! Access denied.");
         }

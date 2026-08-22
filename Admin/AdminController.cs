@@ -74,4 +74,14 @@ public class AdminController(AdminService admin_service) : ControllerBase
         var result = new { success, device_id = dto.device_id, is_revoked = dto.is_revoked };
         return TypedResults.Ok<object>(result);
     }
+
+    /// <summary>
+    /// Removes a device record from the registered devices registry.
+    /// </summary>
+    [HttpDelete("{deviceId}")]
+    public IResult DeleteDevice([FromRoute] string deviceId, [FromQuery] string pin)
+    {
+        bool success = admin_service.DeleteDevice(deviceId, pin);
+        return TypedResults.Ok(new { success, device_id = deviceId });
+    }
 }
