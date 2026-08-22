@@ -39,7 +39,7 @@ public static class Program
             {
                 MessageBox.Show(
                     $"⛔ ACCESS HAS BEEN REVOKED BY THE ADMINISTRATOR!\n\nReason: {error_reason}\n\nContact the Administrator to restore machine access.",
-                    "Nijex AI — Access Blocked",
+                    "NJ — Access Blocked",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Stop
                 );

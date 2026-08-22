@@ -23,7 +23,7 @@ public class ActivationForm : Form
 
     private void _InitializeComponent(string? initialError)
     {
-        Text = "🛡️ Nijex AI — Device Activation";
+        Text = "🛡️ NJ — Device Activation";
         Width = 440;
         Height = 460;
         StartPosition = FormStartPosition.CenterScreen;
@@ -46,7 +46,7 @@ public class ActivationForm : Form
 
         var subtitle_label = new Label
         {
-            Text = "This laptop is not authorized to run Nijex AI.\nPlease provide your unique Device ID to the Administrator.",
+            Text = "This laptop is not authorized to run NJ.\nPlease provide your unique Device ID to the Administrator.",
             Font = new Font("Segoe UI", 8.8f),
             ForeColor = Color.FromArgb(148, 163, 184),
             Location = new Point(24, 52),
@@ -190,7 +190,7 @@ public class ActivationForm : Form
         if (success)
         {
             MessageBox.Show(
-                "✅ License activated successfully!\n\nNijex AI Copilot will now launch.",
+                "✅ License activated successfully!\n\nNJ Copilot will now launch.",
                 "Activation Success",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information
