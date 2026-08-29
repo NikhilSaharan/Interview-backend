@@ -171,7 +171,28 @@ public class StealthOverlayForm : Form
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
 
-                // Native Message Bridge (Silent Screen Capture & Window Commands)
+                // 0. Register direct COM-visible NativeHostBridge for instant synchronous/async screen capture
+                _web_view.CoreWebView2.AddHostObjectToScript("nativeHost", new NativeHostBridge(this));
+
+                // 1. Inject native desktop flag & override getDisplayMedia at DOM creation
+                await _web_view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"
+                    window.__IS_NATIVE_DESKTOP_EXE__ = true;
+                    if (navigator && navigator.mediaDevices) {
+                        navigator.mediaDevices.getDisplayMedia = undefined;
+                    }
+                ");
+
+                // 2. Clear browser cache so fresh Vercel bundle is always loaded
+                try
+                {
+                    await _web_view.CoreWebView2.Profile.ClearBrowsingDataAsync(
+                        Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.DiskCache |
+                        Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.CacheStorage
+                    );
+                }
+                catch { }
+
+                // 3. Native Message Bridge (Silent Screen Capture & Window Commands)
                 _web_view.CoreWebView2.WebMessageReceived += (sender, args) =>
                 {
                     try
@@ -246,7 +267,10 @@ public class StealthOverlayForm : Form
                     }
                 };
 
-                _web_view.Source = new Uri(_target_url);
+                string finalUrl = _target_url;
+                string sep = finalUrl.Contains("?") ? "&" : "?";
+                finalUrl += $"{sep}_v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
+                _web_view.Source = new Uri(finalUrl);
             }
             catch (Exception ex)
             {
