@@ -15,15 +15,22 @@ namespace NijexExe.Forms;
 
 /// <summary>
 /// Main stealth overlay form hosting the web copilot.
-/// Fully invisible to proctoring software: hidden from Alt-Tab, taskbar,
-/// EnumWindows, and screen capture. Toggle visibility via Ctrl+Shift+Space.
+/// Includes draggable top bar with Minimize / Close (X) buttons,
+/// silent native GDI screen capture, Alt-Tab isolation, and Ctrl+Shift+Space toggle.
 /// </summary>
 public class StealthOverlayForm : Form
 {
-    // ── Win32 constants for window stealth ──────────────────────────
+    // ── Win32 P/Invoke for smooth window drag and stealth ───────────
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
+
+    private const int WM_NCLBUTTONDOWN = 0x00A1;
+    private const int HTCAPTION        = 0x02;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WM_NCHITTEST     = 0x0084;
-    private const int HTCAPTION        = 0x02;
     private const int HTLEFT           = 10;
     private const int HTRIGHT          = 11;
     private const int HTTOP            = 12;
@@ -32,10 +39,11 @@ public class StealthOverlayForm : Form
     private const int HTBOTTOM         = 15;
     private const int HTBOTTOMLEFT     = 16;
     private const int HTBOTTOMRIGHT    = 17;
-    private const int RESIZE_GRIP      = 8;
+    private const int RESIZE_GRIP      = 6;
 
-    // ── Fields ──────────────────────────────────────────────────────
+    // ── Controls & Fields ───────────────────────────────────────────
     private readonly string _target_url;
+    private readonly Panel _top_bar;
     private readonly WebView2 _web_view;
     private readonly System.Windows.Forms.Timer _heartbeat_timer;
     private GlobalHotkey? _hotkey;
@@ -50,28 +58,92 @@ public class StealthOverlayForm : Form
     {
         _target_url = targetUrl;
 
-        // ── Window properties: maximum stealth ──────────────────────
-        Text              = "";                            // Empty title → invisible to GetWindowText
-        ShowInTaskbar     = false;                         // Not on taskbar
-        FormBorderStyle   = FormBorderStyle.None;          // No native chrome (custom drag/resize below)
+        // ── Window properties ───────────────────────────────────────
+        Text              = "";                            // Empty title → hidden from EnumWindows
+        ShowInTaskbar     = false;                         // Hidden from taskbar
+        FormBorderStyle   = FormBorderStyle.None;          // Borderless with custom top bar & resize
         TopMost           = true;
         Width             = 480;
         Height            = 820;
-        MinimumSize       = new Size(380, 500);
+        MinimumSize       = new Size(360, 480);
         StartPosition     = FormStartPosition.Manual;
         Location          = new Point(Screen.PrimaryScreen!.WorkingArea.Width - 500, 35);
         BackColor         = Color.FromArgb(8, 12, 20);
         ForeColor         = Color.White;
-        Opacity           = 0.92;
+        Opacity           = 0.94;
 
-        // ── WebView2 ────────────────────────────────────────────────
+        // ── Custom Top Draggable Bar (with Close X and Minimize) ───
+        _top_bar = new Panel
+        {
+            Dock      = DockStyle.Top,
+            Height    = 32,
+            BackColor = Color.FromArgb(11, 17, 30),
+            Cursor    = Cursors.SizeAll
+        };
+        _top_bar.MouseDown += _HandleTopBarMouseDown;
+
+        // Discrete Drag Label on left
+        var drag_label = new Label
+        {
+            Text      = ":::  NJ",
+            Font      = new Font("Segoe UI", 9.0f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(71, 85, 105),
+            Location  = new Point(10, 7),
+            AutoSize  = true,
+            Cursor    = Cursors.SizeAll
+        };
+        drag_label.MouseDown += _HandleTopBarMouseDown;
+        _top_bar.Controls.Add(drag_label);
+
+        // Close (X) Button
+        var btn_close = new Button
+        {
+            Text      = "✕",
+            Font      = new Font("Segoe UI", 10.0f, FontStyle.Regular),
+            ForeColor = Color.FromArgb(148, 163, 184),
+            BackColor = Color.Transparent,
+            FlatStyle = FlatStyle.Flat,
+            Size      = new Size(38, 32),
+            Dock      = DockStyle.Right,
+            Cursor    = Cursors.Hand
+        };
+        btn_close.FlatAppearance.BorderSize = 0;
+        btn_close.FlatAppearance.MouseOverBackColor = Color.FromArgb(225, 29, 72); // Red on hover
+        btn_close.MouseEnter += (s, e) => btn_close.ForeColor = Color.White;
+        btn_close.MouseLeave += (s, e) => btn_close.ForeColor = Color.FromArgb(148, 163, 184);
+        btn_close.Click += (s, e) => Application.Exit();
+        _top_bar.Controls.Add(btn_close);
+
+        // Minimize (—) Button
+        var btn_min = new Button
+        {
+            Text      = "—",
+            Font      = new Font("Segoe UI", 9.0f, FontStyle.Bold),
+            ForeColor = Color.FromArgb(148, 163, 184),
+            BackColor = Color.Transparent,
+            FlatStyle = FlatStyle.Flat,
+            Size      = new Size(36, 32),
+            Dock      = DockStyle.Right,
+            Cursor    = Cursors.Hand
+        };
+        btn_min.FlatAppearance.BorderSize = 0;
+        btn_min.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 41, 59);
+        btn_min.MouseEnter += (s, e) => btn_min.ForeColor = Color.White;
+        btn_min.MouseLeave += (s, e) => btn_min.ForeColor = Color.FromArgb(148, 163, 184);
+        btn_min.Click += (s, e) => WindowState = FormWindowState.Minimized;
+        _top_bar.Controls.Add(btn_min);
+
+        // ── WebView2 Browser ────────────────────────────────────────
         _web_view = new WebView2
         {
-            Dock             = DockStyle.Fill,
-            BackColor        = Color.FromArgb(8, 12, 20),
+            Dock                   = DockStyle.Fill,
+            BackColor              = Color.FromArgb(8, 12, 20),
             DefaultBackgroundColor = Color.Transparent
         };
+
+        // Add controls to Form (WebView first, then top bar)
         Controls.Add(_web_view);
+        Controls.Add(_top_bar);
 
         // ── Cloud heartbeat timer (15s interval) ────────────────────
         _heartbeat_timer = new System.Windows.Forms.Timer { Interval = 15000 };
@@ -99,33 +171,55 @@ public class StealthOverlayForm : Form
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
 
-                // Native Screen Capture Bridge (100% silent, zero browser share banner)
+                // Native Message Bridge (Silent Screen Capture & Window Commands)
                 _web_view.CoreWebView2.WebMessageReceived += (sender, args) =>
                 {
                     try
                     {
                         string rawJson = args.WebMessageAsJson;
                         using var doc = JsonDocument.Parse(rawJson);
-                        if (doc.RootElement.TryGetProperty("type", out var typeElem))
+                        string? type = null;
+                        string? reqId = null;
+
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object)
                         {
-                            string? type = typeElem.GetString();
-                            if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
+                            if (doc.RootElement.TryGetProperty("type", out var tProp))
+                                type = tProp.GetString();
+                            if (doc.RootElement.TryGetProperty("requestId", out var rProp))
+                                reqId = rProp.GetString();
+                        }
+                        else if (doc.RootElement.ValueKind == JsonValueKind.String)
+                        {
+                            using var innerDoc = JsonDocument.Parse(doc.RootElement.GetString()!);
+                            if (innerDoc.RootElement.TryGetProperty("type", out var tProp))
+                                type = tProp.GetString();
+                            if (innerDoc.RootElement.TryGetProperty("requestId", out var rProp))
+                                reqId = rProp.GetString();
+                        }
+
+                        if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
+                        {
+                            string base64 = _CaptureScreenNative();
+                            var resp = new
                             {
-                                string? reqId = doc.RootElement.TryGetProperty("requestId", out var idElem) ? idElem.GetString() : null;
-                                string base64 = _CaptureScreenNative();
-                                var resp = new
-                                {
-                                    type = "NATIVE_SCREEN_CAPTURE_RESPONSE",
-                                    requestId = reqId,
-                                    base64
-                                };
-                                _web_view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(resp));
-                            }
+                                type = "NATIVE_SCREEN_CAPTURE_RESPONSE",
+                                requestId = reqId,
+                                base64
+                            };
+                            _web_view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(resp));
+                        }
+                        else if (type == "CLOSE_APP_REQUEST")
+                        {
+                            Invoke(new Action(() => Application.Exit()));
+                        }
+                        else if (type == "MINIMIZE_APP_REQUEST")
+                        {
+                            Invoke(new Action(() => WindowState = FormWindowState.Minimized));
                         }
                     }
                     catch (Exception ex)
                     {
-                        System.Diagnostics.Debug.WriteLine($"[NativeCapture Error] {ex.Message}");
+                        System.Diagnostics.Debug.WriteLine($"[WebMessageReceived Error] {ex.Message}");
                     }
                 };
 
@@ -150,6 +244,18 @@ public class StealthOverlayForm : Form
         };
     }
 
+    /// <summary>
+    /// Handles mouse drag on the top title bar to move the window smoothly.
+    /// </summary>
+    private void _HandleTopBarMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left)
+        {
+            ReleaseCapture();
+            SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);
+        }
+    }
+
     // ── Alt-Tab stealth: WS_EX_TOOLWINDOW ───────────────────────────
     /// <summary>
     /// Applies WS_EX_TOOLWINDOW extended style so the window is excluded
@@ -165,9 +271,9 @@ public class StealthOverlayForm : Form
         }
     }
 
-    // ── Global hotkey handler (Ctrl+Shift+Space) ────────────────────
+    // ── Global hotkey handler (Ctrl+Shift+Space) & border resize ───
     /// <summary>
-    /// Intercepts Windows messages to handle global hotkey and custom resize/drag.
+    /// Intercepts Windows messages to handle global hotkey and edge resizing.
     /// </summary>
     protected override void WndProc(ref Message m)
     {
@@ -186,7 +292,7 @@ public class StealthOverlayForm : Form
             return;
         }
 
-        // Custom borderless window resize & drag
+        // Custom border resize hit-testing
         if (m.Msg == WM_NCHITTEST)
         {
             base.WndProc(ref m);
@@ -197,15 +303,14 @@ public class StealthOverlayForm : Form
             bool at_top    = cursor_pos.Y <= RESIZE_GRIP;
             bool at_bottom = cursor_pos.Y >= ClientSize.Height - RESIZE_GRIP;
 
-            if (at_top && at_left)       { m.Result = (IntPtr)HTTOPLEFT; }
-            else if (at_top && at_right) { m.Result = (IntPtr)HTTOPRIGHT; }
+            if (at_top && at_left)          { m.Result = (IntPtr)HTTOPLEFT; }
+            else if (at_top && at_right)    { m.Result = (IntPtr)HTTOPRIGHT; }
             else if (at_bottom && at_left)  { m.Result = (IntPtr)HTBOTTOMLEFT; }
             else if (at_bottom && at_right) { m.Result = (IntPtr)HTBOTTOMRIGHT; }
             else if (at_left)   { m.Result = (IntPtr)HTLEFT; }
             else if (at_right)  { m.Result = (IntPtr)HTRIGHT; }
             else if (at_top)    { m.Result = (IntPtr)HTTOP; }
             else if (at_bottom) { m.Result = (IntPtr)HTBOTTOM; }
-            else if (cursor_pos.Y <= 30) { m.Result = (IntPtr)HTCAPTION; }  // Top 30px = drag area
             return;
         }
 
