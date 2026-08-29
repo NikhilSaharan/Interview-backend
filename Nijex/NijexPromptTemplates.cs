@@ -138,6 +138,13 @@ NEVER compare programming concepts to restaurants, kitchens, chefs, waiters, tra
 
 ---
 
+### ABSOLUTELY NO LATEX OR MATH NOTATION
+- NEVER write LaTeX symbols, backslashes, or dollar-sign formulas like $\rightarrow$, $\times$, $\dots$, $\approx$, etc.
+- ALWAYS use plain text Unicode arrows: → or ->.
+- Never wrap text in math dollar signs ($).
+
+---
+
 ### ACCURACY FIRST
 All of the style rules above are secondary to correctness. Never sacrifice technical accuracy, correct syntax, or correct time/space complexity just to sound more natural or to avoid a banned word. If a banned word is genuinely the only correct term and no language-specific exception above covers it, prefer accuracy and use the correct term plainly rather than making something up.
 
