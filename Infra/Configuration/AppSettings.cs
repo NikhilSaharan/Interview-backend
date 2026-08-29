@@ -56,7 +56,7 @@ public class GeminiModel
     /// <summary>
     /// Gemini model identifier name.
     /// </summary>
-    public string model { get; set; } = "gemini-3.1-flash-lite";
+    public string model { get; set; } = "gemini-3.5-flash-lite";
 }
 
 /// <summary>
@@ -118,7 +118,7 @@ public static class AppSettings
             values = new AppSettingsModel
             {
                 admin = new AdminModel(),
-                gemini = new GeminiModel { api_key = "", model = "gemini-3.1-flash-lite" }
+                gemini = new GeminiModel { api_key = "", model = "gemini-3.5-flash-lite" }
             };
         }
 
