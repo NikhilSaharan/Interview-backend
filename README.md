@@ -24,7 +24,7 @@ Configure your secrets in `Infra/Configuration/appsettings.Development.json` or 
   },
   "gemini": {
     "api_key": "AIzaSy...",
-    "model": "gemini-3.5-flash-lite"
+    "GEMINI_MODEL": "gemini-3.1-flash-lite"
   },
   "client": {
     "backend_url": "https://interview-backend-lr88.onrender.com/admin/devices",
