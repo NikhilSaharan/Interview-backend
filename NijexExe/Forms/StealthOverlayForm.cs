@@ -176,25 +176,47 @@ public class StealthOverlayForm : Form
                 {
                     try
                     {
-                        string rawJson = args.WebMessageAsJson;
-                        using var doc = JsonDocument.Parse(rawJson);
                         string? type = null;
                         string? reqId = null;
 
-                        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                        // 1. Try JSON parsing
+                        try
                         {
-                            if (doc.RootElement.TryGetProperty("type", out var tProp))
-                                type = tProp.GetString();
-                            if (doc.RootElement.TryGetProperty("requestId", out var rProp))
-                                reqId = rProp.GetString();
+                            using var doc = JsonDocument.Parse(args.WebMessageAsJson);
+                            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                            {
+                                if (doc.RootElement.TryGetProperty("type", out var tProp))
+                                    type = tProp.GetString();
+                                if (doc.RootElement.TryGetProperty("requestId", out var rProp))
+                                    reqId = rProp.GetString();
+                            }
+                            else if (doc.RootElement.ValueKind == JsonValueKind.String)
+                            {
+                                using var innerDoc = JsonDocument.Parse(doc.RootElement.GetString()!);
+                                if (innerDoc.RootElement.TryGetProperty("type", out var tProp))
+                                    type = tProp.GetString();
+                                if (innerDoc.RootElement.TryGetProperty("requestId", out var rProp))
+                                    reqId = rProp.GetString();
+                            }
                         }
-                        else if (doc.RootElement.ValueKind == JsonValueKind.String)
+                        catch { }
+
+                        // 2. Try raw string parsing
+                        if (string.IsNullOrEmpty(type))
                         {
-                            using var innerDoc = JsonDocument.Parse(doc.RootElement.GetString()!);
-                            if (innerDoc.RootElement.TryGetProperty("type", out var tProp))
-                                type = tProp.GetString();
-                            if (innerDoc.RootElement.TryGetProperty("requestId", out var rProp))
-                                reqId = rProp.GetString();
+                            try
+                            {
+                                string rawStr = args.TryGetWebMessageAsString();
+                                if (!string.IsNullOrEmpty(rawStr))
+                                {
+                                    using var doc = JsonDocument.Parse(rawStr);
+                                    if (doc.RootElement.TryGetProperty("type", out var tProp))
+                                        type = tProp.GetString();
+                                    if (doc.RootElement.TryGetProperty("requestId", out var rProp))
+                                        reqId = rProp.GetString();
+                                }
+                            }
+                            catch { }
                         }
 
                         if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
@@ -206,7 +228,8 @@ public class StealthOverlayForm : Form
                                 requestId = reqId,
                                 base64
                             };
-                            _web_view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(resp));
+                            string jsonResp = JsonSerializer.Serialize(resp);
+                            _web_view.CoreWebView2.PostWebMessageAsJson(jsonResp);
                         }
                         else if (type == "CLOSE_APP_REQUEST")
                         {
