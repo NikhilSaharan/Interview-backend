@@ -78,7 +78,7 @@ public class StealthOverlayForm : Form
             Dock      = DockStyle.Top,
             Height    = 32,
             BackColor = Color.FromArgb(11, 17, 30),
-            Cursor    = Cursors.SizeAll
+            Cursor    = Cursors.Default
         };
         _top_bar.MouseDown += _HandleTopBarMouseDown;
 
@@ -90,7 +90,7 @@ public class StealthOverlayForm : Form
             ForeColor = Color.FromArgb(71, 85, 105),
             Location  = new Point(10, 7),
             AutoSize  = true,
-            Cursor    = Cursors.SizeAll
+            Cursor    = Cursors.Default
         };
         drag_label.MouseDown += _HandleTopBarMouseDown;
         _top_bar.Controls.Add(drag_label);
@@ -105,7 +105,7 @@ public class StealthOverlayForm : Form
             FlatStyle = FlatStyle.Flat,
             Size      = new Size(38, 32),
             Dock      = DockStyle.Right,
-            Cursor    = Cursors.Hand
+            Cursor    = Cursors.Default
         };
         btn_close.FlatAppearance.BorderSize = 0;
         btn_close.FlatAppearance.MouseOverBackColor = Color.FromArgb(225, 29, 72); // Red on hover
@@ -124,7 +124,7 @@ public class StealthOverlayForm : Form
             FlatStyle = FlatStyle.Flat,
             Size      = new Size(36, 32),
             Dock      = DockStyle.Right,
-            Cursor    = Cursors.Hand
+            Cursor    = Cursors.Default
         };
         btn_min.FlatAppearance.BorderSize = 0;
         btn_min.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 41, 59);
@@ -336,28 +336,6 @@ public class StealthOverlayForm : Form
                 Show();
                 WindowAffinity.EnableStealthMode(Handle);
             }
-            return;
-        }
-
-        // Custom border resize hit-testing
-        if (m.Msg == WM_NCHITTEST)
-        {
-            base.WndProc(ref m);
-            Point cursor_pos = PointToClient(Cursor.Position);
-
-            bool at_left   = cursor_pos.X <= RESIZE_GRIP;
-            bool at_right  = cursor_pos.X >= ClientSize.Width - RESIZE_GRIP;
-            bool at_top    = cursor_pos.Y <= RESIZE_GRIP;
-            bool at_bottom = cursor_pos.Y >= ClientSize.Height - RESIZE_GRIP;
-
-            if (at_top && at_left)          { m.Result = (IntPtr)HTTOPLEFT; }
-            else if (at_top && at_right)    { m.Result = (IntPtr)HTTOPRIGHT; }
-            else if (at_bottom && at_left)  { m.Result = (IntPtr)HTBOTTOMLEFT; }
-            else if (at_bottom && at_right) { m.Result = (IntPtr)HTBOTTOMRIGHT; }
-            else if (at_left)   { m.Result = (IntPtr)HTLEFT; }
-            else if (at_right)  { m.Result = (IntPtr)HTRIGHT; }
-            else if (at_top)    { m.Result = (IntPtr)HTTOP; }
-            else if (at_bottom) { m.Result = (IntPtr)HTBOTTOM; }
             return;
         }
 
