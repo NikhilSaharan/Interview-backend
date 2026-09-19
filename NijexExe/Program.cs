@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Windows.Forms;
 using InterviewBackend.Infra.Configuration;
@@ -38,7 +38,7 @@ public static class Program
             if (!string.IsNullOrWhiteSpace(error_reason) && error_reason.Contains("REVOKED"))
             {
                 MessageBox.Show(
-                    $"⛔ ACCESS HAS BEEN REVOKED BY THE ADMINISTRATOR!\n\nReason: {error_reason}\n\nContact the Administrator to restore machine access.",
+                    "ACCESS HAS BEEN REVOKED BY THE ADMINISTRATOR!\n\nReason: {error_reason}\n\nContact the Administrator to restore machine access.",
                     "Access Blocked",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Stop
@@ -53,7 +53,7 @@ public static class Program
             }
         }
 
-        // 4. Resolve Target Frontend URL from configuration or arguments
+        // 4. Resolve Target Frontend URL from configuration, arguments, or environment (Hosted Vercel URL)
         string target_url = AppSettings.values.client.frontend_url;
         string? url_arg = args.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || a.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
 

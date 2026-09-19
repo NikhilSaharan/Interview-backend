@@ -1,6 +1,4 @@
-using System;
-using System.Drawing;
-using System.IO;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -23,27 +21,11 @@ public class NativeHostBridge
 
     /// <summary>
     /// Captures the primary display invisibly via Windows GDI CopyFromScreen API.
-    /// Returns JPEG data URL string.
+    /// Returns optimized JPEG data URL string.
     /// </summary>
     public string CaptureScreen()
     {
-        try
-        {
-            Rectangle bounds = Screen.PrimaryScreen?.Bounds ?? Screen.AllScreens[0].Bounds;
-            using var bitmap = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bitmap))
-            {
-                g.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bounds.Size, CopyPixelOperation.SourceCopy);
-            }
-            using var ms = new MemoryStream();
-            bitmap.Save(ms, System.Drawing.Imaging.ImageFormat.Jpeg);
-            return "data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray());
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[NativeHostBridge.CaptureScreen Error] {ex.Message}");
-            return string.Empty;
-        }
+        return ScreenCaptureHelper.CaptureOptimizedScreen();
     }
 
     /// <summary>

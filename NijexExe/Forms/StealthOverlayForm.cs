@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -8,6 +8,8 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 using InterviewBackend.Infra.Configuration;
 using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Web.WebView2.Core;
+using System.IO;
 using NijexExe.Licensing;
 using NijexExe.Native;
 
@@ -20,7 +22,7 @@ namespace NijexExe.Forms;
 /// </summary>
 public class StealthOverlayForm : Form
 {
-    // ── Win32 P/Invoke for smooth window drag and stealth ───────────
+    // -- Win32 P/Invoke for smooth window drag and stealth --
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();
 
@@ -41,7 +43,7 @@ public class StealthOverlayForm : Form
     private const int HTBOTTOMRIGHT    = 17;
     private const int RESIZE_GRIP      = 6;
 
-    // ── Controls & Fields ───────────────────────────────────────────
+    // -- Controls & Fields --
     private readonly string _target_url;
     private readonly Panel _top_bar;
     private readonly WebView2 _web_view;
@@ -58,8 +60,8 @@ public class StealthOverlayForm : Form
     {
         _target_url = targetUrl;
 
-        // ── Window properties ───────────────────────────────────────
-        Text              = "";                            // Empty title → hidden from EnumWindows
+        // -- Window properties --
+        Text              = "";                            // Empty title -> hidden from EnumWindows
         ShowInTaskbar     = false;                         // Hidden from taskbar
         FormBorderStyle   = FormBorderStyle.None;          // Borderless with custom top bar & resize
         TopMost           = true;
@@ -70,9 +72,9 @@ public class StealthOverlayForm : Form
         Location          = new Point(Screen.PrimaryScreen!.WorkingArea.Width - 500, 35);
         BackColor         = Color.FromArgb(8, 12, 20);
         ForeColor         = Color.White;
-        Opacity           = 0.94;
+        Opacity           = 1.0; // 1.0 enables full DirectComposition GPU acceleration (fixes lag)
 
-        // ── Custom Top Draggable Bar (with Close X and Minimize) ───
+        // -- Custom Top Draggable Bar (with Close X and Minimize) --
         _top_bar = new Panel
         {
             Dock      = DockStyle.Top,
@@ -98,7 +100,7 @@ public class StealthOverlayForm : Form
         // Close (X) Button
         var btn_close = new Button
         {
-            Text      = "✕",
+            Text      = "\u2715",
             Font      = new Font("Segoe UI", 10.0f, FontStyle.Regular),
             ForeColor = Color.FromArgb(148, 163, 184),
             BackColor = Color.Transparent,
@@ -114,10 +116,10 @@ public class StealthOverlayForm : Form
         btn_close.Click += (s, e) => Application.Exit();
         _top_bar.Controls.Add(btn_close);
 
-        // Minimize (—) Button
+        // Minimize (-) Button
         var btn_min = new Button
         {
-            Text      = "—",
+            Text      = "\u2014",
             Font      = new Font("Segoe UI", 9.0f, FontStyle.Bold),
             ForeColor = Color.FromArgb(148, 163, 184),
             BackColor = Color.Transparent,
@@ -133,23 +135,23 @@ public class StealthOverlayForm : Form
         btn_min.Click += (s, e) => WindowState = FormWindowState.Minimized;
         _top_bar.Controls.Add(btn_min);
 
-        // ── WebView2 Browser ────────────────────────────────────────
+        // -- WebView2 Browser --
         _web_view = new WebView2
         {
             Dock                   = DockStyle.Fill,
             BackColor              = Color.FromArgb(8, 12, 20),
-            DefaultBackgroundColor = Color.Transparent
+            DefaultBackgroundColor = Color.FromArgb(8, 12, 20)
         };
 
         // Add controls to Form (WebView first, then top bar)
         Controls.Add(_web_view);
         Controls.Add(_top_bar);
 
-        // ── Cloud heartbeat timer (15s interval) ────────────────────
-        _heartbeat_timer = new System.Windows.Forms.Timer { Interval = 15000 };
-        _heartbeat_timer.Tick += async (s, e) => await _SendHeartbeatAsync();
+        // -- Cloud heartbeat timer --
+        _heartbeat_timer = new System.Windows.Forms.Timer { Interval = 120000 };
+        _heartbeat_timer.Tick += (s, e) => Task.Run(_SendHeartbeatAsync);
 
-        // ── Event wiring ────────────────────────────────────────────
+        // -- Event wiring --
         HandleCreated += (s, e) =>
         {
             WindowAffinity.EnableStealthMode(Handle);
@@ -161,15 +163,35 @@ public class StealthOverlayForm : Form
             WindowAffinity.EnableStealthMode(Handle);
 
             // Initial heartbeat + start timer
-            await _SendHeartbeatAsync();
+            _ = Task.Run(_SendHeartbeatAsync);
             _heartbeat_timer.Start();
 
-            // Initialize WebView2
+            // Initialize WebView2 with microphone permissions and WebSpeech API support
             try
             {
-                await _web_view.EnsureCoreWebView2Async();
+                string user_data_folder = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Nijex",
+                    "WebView2Data"
+                );
+
+                var env_options = new CoreWebView2EnvironmentOptions
+                {
+                    AdditionalBrowserArguments = "--auto-accept-camera-and-microphone-capture --enable-features=msWebSpeechAPI,WebSpeechAPI --enable-speech-dispatcher --use-fake-ui-for-media-stream --disable-background-timer-throttling"
+                };
+
+                var env = await CoreWebView2Environment.CreateAsync(null, user_data_folder, env_options);
+                await _web_view.EnsureCoreWebView2Async(env);
+
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+
+                // Grant all requested permissions automatically (Microphone, Camera, Notifications, etc.)
+                _web_view.CoreWebView2.PermissionRequested += (sender, args) =>
+                {
+                    args.State = CoreWebView2PermissionState.Allow;
+                    args.Handled = true;
+                };
 
                 // 0. Register direct COM-visible NativeHostBridge for instant synchronous/async screen capture
                 _web_view.CoreWebView2.AddHostObjectToScript("nativeHost", new NativeHostBridge(this));
@@ -182,15 +204,7 @@ public class StealthOverlayForm : Form
                     }
                 ");
 
-                // 2. Clear browser cache so fresh Vercel bundle is always loaded
-                try
-                {
-                    await _web_view.CoreWebView2.Profile.ClearBrowsingDataAsync(
-                        Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.DiskCache |
-                        Microsoft.Web.WebView2.Core.CoreWebView2BrowsingDataKinds.CacheStorage
-                    );
-                }
-                catch { }
+
 
                 // 3. Native Message Bridge (Silent Screen Capture & Window Commands)
                 _web_view.CoreWebView2.WebMessageReceived += (sender, args) =>
@@ -242,7 +256,7 @@ public class StealthOverlayForm : Form
 
                         if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
                         {
-                            string base64 = _CaptureScreenNative();
+                            string base64 = ScreenCaptureHelper.CaptureOptimizedScreen();
                             var resp = new
                             {
                                 type = "NATIVE_SCREEN_CAPTURE_RESPONSE",
@@ -267,10 +281,7 @@ public class StealthOverlayForm : Form
                     }
                 };
 
-                string finalUrl = _target_url;
-                string sep = finalUrl.Contains("?") ? "&" : "?";
-                finalUrl += $"{sep}_v={DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}";
-                _web_view.Source = new Uri(finalUrl);
+                _web_view.Source = new Uri(_target_url);
             }
             catch (Exception ex)
             {
@@ -303,7 +314,7 @@ public class StealthOverlayForm : Form
         }
     }
 
-    // ── Alt-Tab stealth: WS_EX_TOOLWINDOW ───────────────────────────
+    // -- Alt-Tab stealth: WS_EX_TOOLWINDOW --
     /// <summary>
     /// Applies WS_EX_TOOLWINDOW extended style so the window is excluded
     /// from the Alt-Tab task switcher and EnumWindows enumeration.
@@ -318,7 +329,7 @@ public class StealthOverlayForm : Form
         }
     }
 
-    // ── Global hotkey handler (Ctrl+Shift+Space) & border resize ───
+    // -- Global hotkey handler (Ctrl+Shift+Space) & border resize --
     /// <summary>
     /// Intercepts Windows messages to handle global hotkey and edge resizing.
     /// </summary>
@@ -342,7 +353,7 @@ public class StealthOverlayForm : Form
         base.WndProc(ref m);
     }
 
-    // ── Cloud heartbeat & remote revocation ──────────────────────────
+    // -- Cloud heartbeat & remote revocation --
     /// <summary>
     /// Sends background heartbeat to Render cloud server and validates machine authorization.
     /// </summary>
@@ -393,7 +404,7 @@ public class StealthOverlayForm : Form
                     Invoke(new Action(() =>
                     {
                         MessageBox.Show(
-                            $"⛔ ACCESS REVOKED!\n\nReason: {reason}\n\nThis application will now close.",
+                            $"[ACCESS REVOKED]\n\nReason: {reason}\n\nThis application will now close.",
                             "Access Blocked",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Stop
@@ -434,3 +445,6 @@ public class StealthOverlayForm : Form
         }
     }
 }
+
+
+
