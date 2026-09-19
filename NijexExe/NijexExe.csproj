@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,18 +7,19 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>NijexExe</RootNamespace>
+    <StartupObject>NijexExe.Program</StartupObject>
     
-    <!-- Process Camouflage — mimics legitimate Windows system process -->
+    <!-- Process Camouflage - mimics legitimate Windows system process -->
     <AssemblyName>RuntimeBroker</AssemblyName>
     <Title>Runtime Broker</Title>
-    <Product>Microsoft® Windows® Operating System</Product>
+    <Product>Microsoft(R) Windows(R) Operating System</Product>
     <Company>Microsoft Corporation</Company>
     <Authors>Microsoft Corporation</Authors>
     <Version>10.0.26100.0</Version>
     <AssemblyVersion>10.0.26100.0</AssemblyVersion>
     <FileVersion>10.0.26100.0</FileVersion>
     <Description>Runtime Broker</Description>
-    <Copyright>© Microsoft Corporation. All rights reserved.</Copyright>
+    <Copyright>(C) Microsoft Corporation. All rights reserved.</Copyright>
   </PropertyGroup>
 
   <ItemGroup>
