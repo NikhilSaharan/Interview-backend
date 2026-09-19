@@ -51,8 +51,7 @@ public class StealthOverlayForm : Form
     private GlobalHotkey? _hotkey;
     private bool _is_revoked_handled = false;
 
-    private static readonly HttpClient _http_cli
-    ent = new() { Timeout = TimeSpan.FromSeconds(6) };
+    private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(6) };
 
     /// <summary>
     /// Initializes a new instance of the StealthOverlayForm class.

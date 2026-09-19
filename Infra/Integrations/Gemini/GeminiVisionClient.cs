@@ -233,6 +233,76 @@ public class GeminiVisionClient
         }
     }
 
+    /// <summary>
+    /// Transcribes an audio recording using Gemini AI with high precision for programming languages and technical vocabulary.
+    /// </summary>
+    public async Task<string> TranscribeAudioAsync(
+        string base64_audio,
+        string mime_type = "audio/webm",
+        CancellationToken cancellation_token = default)
+    {
+        if (!IsApiKeyConfigured())
+        {
+            throw new NijexExternalServiceException("Gemini API Key is not configured.");
+        }
+
+        var config = AppSettings.values.gemini;
+        string endpoint = $"{GEMINI_BASE_URL}/{config.model}:generateContent?key={config.api_key}";
+
+        var payload = new JsonObject
+        {
+            ["contents"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["parts"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["inline_data"] = new JsonObject
+                            {
+                                ["mime_type"] = mime_type,
+                                ["data"] = base64_audio
+                            }
+                        },
+                        new JsonObject
+                        {
+                            ["text"] = "You are a professional speech-to-text transcriber for software engineering interviews. Transcribe the spoken audio with 100% precision. Accurately preserve all technical terms, frameworks, and programming concepts (such as React, Redux, C#, .NET, ASP.NET, Java, Python, SQL, Docker, Kubernetes, GraphQL, REST API, LeetCode, Big-O, etc.). Return ONLY the exact transcribed words. Do not add quotes, markdown formatting, explanations, or introductory text. If there is only silence, noise, or no spoken words, return an empty string."
+                        }
+                    }
+                }
+            },
+            ["generationConfig"] = new JsonObject
+            {
+                ["temperature"] = 0.0,
+                ["maxOutputTokens"] = 1024
+            }
+        };
+
+        using var content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http_client.PostAsync(endpoint, content, cancellation_token);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to connect to Gemini for audio transcription");
+            throw new NijexExternalServiceException("Failed to establish connection to Gemini AI service.", ex.Message);
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string error_body = await response.Content.ReadAsStringAsync(cancellation_token);
+            _logger.LogError("Gemini Transcription API returned error {StatusCode}: {ErrorBody}", response.StatusCode, error_body);
+            throw new NijexExternalServiceException($"Gemini API error (HTTP {(int)response.StatusCode}): {error_body}");
+        }
+
+        string raw_json = await response.Content.ReadAsStringAsync(cancellation_token);
+        string? text = _ExtractTextChunk(raw_json);
+        return text?.Trim() ?? string.Empty;
+    }
+
     private static string? _ExtractTextChunk(string raw_json)
     {
         try
