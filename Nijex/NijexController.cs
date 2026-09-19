@@ -2,8 +2,10 @@
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using InterviewBackend.Infra.Integrations.Gemini;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace InterviewBackend.Nijex;
 
@@ -12,8 +14,22 @@ namespace InterviewBackend.Nijex;
 /// </summary>
 [ApiController]
 [Route("nijex/chat")]
-public class NijexController(NijexService nijex_service) : ControllerBase
+public class NijexController(NijexService nijex_service, GeminiVisionClient gemini_client) : ControllerBase
 {
+    /// <summary>
+    /// Health check endpoint for Nijex AI.
+    /// </summary>
+    [HttpGet("health")]
+    public IResult GetHealth()
+    {
+        return TypedResults.Ok(new
+        {
+            status = "online",
+            isApiKeyConfigured = gemini_client.IsApiKeyConfigured(),
+            model = gemini_client.GetModelName()
+        });
+    }
+
     /// <summary>
     /// Analyzes a problem screenshot and streams the AI solution via Server-Sent Events (SSE).
     /// </summary>
@@ -23,6 +39,17 @@ public class NijexController(NijexService nijex_service) : ControllerBase
         Response.Headers.Append("Content-Type", "text/event-stream");
         Response.Headers.Append("Cache-Control", "no-cache");
         Response.Headers.Append("Connection", "keep-alive");
+        Response.Headers.Append("X-Accel-Buffering", "no");
+
+        var responseBodyFeature = HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>();
+        responseBodyFeature?.DisableBuffering();
+
+        var session = nijex_service.EnsureSession(dto.session_id, dto.target_language ?? "C++");
+        dto.session_id = session.session_id;
+
+        string init_payload = JsonSerializer.Serialize(new { sessionId = session.session_id });
+        await Response.WriteAsync($"event: init\ndata: {init_payload}\n\n", cancellation_token);
+        await Response.Body.FlushAsync(cancellation_token);
 
         await foreach (var chunk in nijex_service.StreamProblemAnalysisAsync(dto, cancellation_token))
         {
@@ -32,7 +59,7 @@ public class NijexController(NijexService nijex_service) : ControllerBase
         }
 
         string done_payload = JsonSerializer.Serialize(new { complete = true });
-        await Response.WriteAsync($"data: {done_payload}\n\n", cancellation_token);
+        await Response.WriteAsync($"event: done\ndata: {done_payload}\n\n", cancellation_token);
         await Response.Body.FlushAsync(cancellation_token);
     }
 
@@ -45,6 +72,17 @@ public class NijexController(NijexService nijex_service) : ControllerBase
         Response.Headers.Append("Content-Type", "text/event-stream");
         Response.Headers.Append("Cache-Control", "no-cache");
         Response.Headers.Append("Connection", "keep-alive");
+        Response.Headers.Append("X-Accel-Buffering", "no");
+
+        var responseBodyFeature = HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>();
+        responseBodyFeature?.DisableBuffering();
+
+        var session = nijex_service.EnsureSession(dto.session_id, dto.target_language ?? "C++");
+        dto.session_id = session.session_id;
+
+        string init_payload = JsonSerializer.Serialize(new { sessionId = session.session_id });
+        await Response.WriteAsync($"event: init\ndata: {init_payload}\n\n", cancellation_token);
+        await Response.Body.FlushAsync(cancellation_token);
 
         await foreach (var chunk in nijex_service.StreamChatFollowUpAsync(dto, cancellation_token))
         {
@@ -54,7 +92,7 @@ public class NijexController(NijexService nijex_service) : ControllerBase
         }
 
         string done_payload = JsonSerializer.Serialize(new { complete = true });
-        await Response.WriteAsync($"data: {done_payload}\n\n", cancellation_token);
+        await Response.WriteAsync($"event: done\ndata: {done_payload}\n\n", cancellation_token);
         await Response.Body.FlushAsync(cancellation_token);
     }
 

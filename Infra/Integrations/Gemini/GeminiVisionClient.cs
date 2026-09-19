@@ -51,12 +51,15 @@ public class GeminiVisionClient
         return model_name;
     }
 
+    private const string INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+
     /// <summary>
-    /// Streams tokens from Gemini API given an array of content parts.
+    /// Streams tokens and interaction metadata from Google Gemini Interactions API with stateful multi-turn support.
     /// </summary>
-    public async IAsyncEnumerable<string> StreamContentAsync(
-        JsonArray parts,
+    public async IAsyncEnumerable<InteractionStreamEvent> StreamInteractionAsync(
+        JsonArray input_parts,
         string? system_instruction,
+        string? previous_interaction_id = null,
         [EnumeratorCancellation] CancellationToken cancellation_token = default)
     {
         if (!IsApiKeyConfigured())
@@ -65,37 +68,29 @@ public class GeminiVisionClient
         }
 
         var config = AppSettings.values.gemini;
-        string endpoint = $"{GEMINI_BASE_URL}/{config.model}:streamGenerateContent?alt=sse&key={config.api_key}";
+        string endpoint = $"{INTERACTIONS_URL}?key={config.api_key}";
 
         var request_obj = new JsonObject
         {
-            ["contents"] = new JsonArray
+            ["model"] = config.model,
+            ["input"] = input_parts,
+            ["stream"] = true,
+            ["store"] = true,
+            ["generation_config"] = new JsonObject
             {
-                new JsonObject
-                {
-                    ["role"] = "user",
-                    ["parts"] = parts
-                }
-            },
-            ["generationConfig"] = new JsonObject
-            {
-                ["temperature"] = 0.2,
-                ["maxOutputTokens"] = 8192
+                ["max_output_tokens"] = 8192,
+                ["thinking_level"] = "minimal"
             }
         };
 
         if (!string.IsNullOrWhiteSpace(system_instruction))
         {
-            request_obj["systemInstruction"] = new JsonObject
-            {
-                ["parts"] = new JsonArray
-                {
-                    new JsonObject
-                    {
-                        ["text"] = system_instruction
-                    }
-                }
-            };
+            request_obj["system_instruction"] = system_instruction;
+        }
+
+        if (!string.IsNullOrWhiteSpace(previous_interaction_id))
+        {
+            request_obj["previous_interaction_id"] = previous_interaction_id;
         }
 
         string json_payload = request_obj.ToJsonString();
@@ -112,14 +107,14 @@ public class GeminiVisionClient
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to send request to Gemini API");
+            _logger.LogError(ex, "Failed to send request to Gemini Interactions API");
             throw new NijexExternalServiceException("Failed to establish connection to Gemini AI service.", ex.Message);
         }
 
         if (!response.IsSuccessStatusCode)
         {
             string error_body = await response.Content.ReadAsStringAsync(cancellation_token);
-            _logger.LogError("Gemini API returned error {StatusCode}: {ErrorBody}", response.StatusCode, error_body);
+            _logger.LogError("Gemini Interactions API returned error {StatusCode}: {ErrorBody}", response.StatusCode, error_body);
             throw new NijexExternalServiceException($"Gemini API error (HTTP {(int)response.StatusCode}): {error_body}");
         }
 
@@ -132,15 +127,108 @@ public class GeminiVisionClient
             if (line == null) break;
 
             line = line.Trim();
-            if (string.IsNullOrEmpty(line) || !line.StartsWith("data: ")) continue;
+            if (string.IsNullOrEmpty(line)) continue;
+
+            if (!line.StartsWith("data: ")) continue;
 
             string raw_data = line.Substring(6).Trim();
-            if (raw_data == "[DONE]") break;
-
-            string? text_chunk = _ExtractTextChunk(raw_data);
-            if (!string.IsNullOrEmpty(text_chunk))
+            if (raw_data == "[DONE]")
             {
-                yield return text_chunk;
+                yield return new InteractionStreamEvent { IsComplete = true };
+                break;
+            }
+
+            InteractionStreamEvent? stream_event = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(raw_data);
+                var root = doc.RootElement;
+
+                // Check for error
+                if (root.TryGetProperty("error", out var err_elem))
+                {
+                    string msg = err_elem.TryGetProperty("message", out var m) ? m.GetString() ?? "Gemini API error" : "Gemini API error";
+                    throw new NijexExternalServiceException($"Gemini API error: {msg}");
+                }
+
+                // Check for interaction id
+                string? captured_id = null;
+                if (root.TryGetProperty("interaction", out var interaction_elem) && interaction_elem.TryGetProperty("id", out var id_elem))
+                {
+                    captured_id = id_elem.GetString();
+                }
+                else if (root.TryGetProperty("interaction_id", out var id_prop))
+                {
+                    captured_id = id_prop.GetString();
+                }
+
+                // Check for text delta
+                string? text_chunk = null;
+                if (root.TryGetProperty("delta", out var delta_elem) &&
+                    delta_elem.TryGetProperty("type", out var type_elem) &&
+                    type_elem.GetString() == "text" &&
+                    delta_elem.TryGetProperty("text", out var text_elem))
+                {
+                    text_chunk = text_elem.GetString();
+                }
+
+                if (!string.IsNullOrEmpty(text_chunk) || !string.IsNullOrWhiteSpace(captured_id))
+                {
+                    stream_event = new InteractionStreamEvent
+                    {
+                        Text = text_chunk,
+                        InteractionId = captured_id
+                    };
+                }
+            }
+            catch (JsonException) { }
+
+            if (stream_event != null)
+            {
+                yield return stream_event;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Legacy stream content method for backwards compatibility.
+    /// </summary>
+    public async IAsyncEnumerable<string> StreamContentAsync(
+        JsonArray parts,
+        string? system_instruction,
+        [EnumeratorCancellation] CancellationToken cancellation_token = default)
+    {
+        // Translate legacy parts into Interactions API input parts
+        var input_parts = new JsonArray();
+        foreach (var node in parts)
+        {
+            if (node is JsonObject obj)
+            {
+                if (obj.ContainsKey("text"))
+                {
+                    input_parts.Add(new JsonObject
+                    {
+                        ["type"] = "text",
+                        ["text"] = obj["text"]?.ToString() ?? string.Empty
+                    });
+                }
+                else if (obj.ContainsKey("inlineData") && obj["inlineData"] is JsonObject inlineData)
+                {
+                    input_parts.Add(new JsonObject
+                    {
+                        ["type"] = "image",
+                        ["data"] = inlineData["data"]?.ToString() ?? string.Empty,
+                        ["mime_type"] = inlineData["mimeType"]?.ToString() ?? "image/jpeg"
+                    });
+                }
+            }
+        }
+
+        await foreach (var evt in StreamInteractionAsync(input_parts, system_instruction, null, cancellation_token))
+        {
+            if (!string.IsNullOrEmpty(evt.Text))
+            {
+                yield return evt.Text;
             }
         }
     }
@@ -171,4 +259,25 @@ public class GeminiVisionClient
 
         return null;
     }
+}
+
+/// <summary>
+/// Event yielded during streaming from Google Gemini Interactions API.
+/// </summary>
+public class InteractionStreamEvent
+{
+    /// <summary>
+    /// Text chunk from model output.
+    /// </summary>
+    public string? Text { get; set; }
+
+    /// <summary>
+    /// Captured interaction ID from Google Interactions API.
+    /// </summary>
+    public string? InteractionId { get; set; }
+
+    /// <summary>
+    /// Whether the stream has completed.
+    /// </summary>
+    public bool IsComplete { get; set; }
 }

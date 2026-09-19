@@ -28,7 +28,7 @@ public partial class NijexService
     }
 
     /// <summary>
-    /// Streams problem analysis from an uploaded screenshot in real-time.
+    /// Streams problem analysis from an uploaded screenshot or text query using Google Interactions API.
     /// </summary>
     public async IAsyncEnumerable<string> StreamProblemAnalysisAsync(
         ProblemAnalyzeDto dto,
@@ -46,11 +46,12 @@ public partial class NijexService
             ? $"Analyze the provided screenshot or code context. User query: {user_query}. Answer strictly according to your system role."
             : user_query;
 
-        // 3. Construct multimodal content parts
-        var parts = new JsonArray
+        // 3. Construct Interactions API input parts
+        var input_parts = new JsonArray
         {
             new JsonObject
             {
+                ["type"] = "text",
                 ["text"] = prompt
             }
         };
@@ -63,23 +64,29 @@ public partial class NijexService
                 raw_base64 = raw_base64.Substring(raw_base64.IndexOf(",") + 1);
             }
 
-            parts.Add(new JsonObject
+            input_parts.Add(new JsonObject
             {
-                ["inlineData"] = new JsonObject
-                {
-                    ["mimeType"] = "image/jpeg",
-                    ["data"] = raw_base64.Trim()
-                }
+                ["type"] = "image",
+                ["data"] = raw_base64.Trim(),
+                ["mime_type"] = "image/jpeg"
             });
         }
 
         var response_accumulator = new System.Text.StringBuilder();
 
-        // 4. Stream response from Gemini AI
-        await foreach (var chunk in _gemini_client.StreamContentAsync(parts, system_instruction, cancellation_token))
+        // 4. Stream response from Gemini Interactions API
+        await foreach (var evt in _gemini_client.StreamInteractionAsync(input_parts, system_instruction, session.last_interaction_id, cancellation_token))
         {
-            response_accumulator.Append(chunk);
-            yield return chunk;
+            if (!string.IsNullOrWhiteSpace(evt.InteractionId))
+            {
+                session.last_interaction_id = evt.InteractionId;
+            }
+
+            if (!string.IsNullOrEmpty(evt.Text))
+            {
+                response_accumulator.Append(evt.Text);
+                yield return evt.Text;
+            }
         }
 
         // 5. Append message history to session
@@ -89,7 +96,7 @@ public partial class NijexService
     }
 
     /// <summary>
-    /// Streams follow-up chat answers with conversation context.
+    /// Streams follow-up chat answers using Google Interactions API with server-side history retention.
     /// </summary>
     public async IAsyncEnumerable<string> StreamChatFollowUpAsync(
         ChatFollowUpDto dto,
@@ -98,31 +105,50 @@ public partial class NijexService
         // 1. Retrieve active session
         NijexSessionModel session = _GetOrCreateSession(dto.session_id, dto.target_language ?? "C++");
 
-        // 2. Build conversation context & system prompt
+        // 2. Build system prompt
         string system_instruction = NijexPromptTemplates.BuildFollowUpPrompt(session.target_language, dto.message);
-        string context = _BuildConversationContext(session);
-        string prompt = !string.IsNullOrWhiteSpace(context) 
-            ? $"{context}\n\n[Candidate]: {dto.message}" 
-            : dto.message;
 
-        var parts = new JsonArray
+        // 3. Check for previous interaction ID
+        string? prev_interaction_id = session.last_interaction_id;
+        string prompt = dto.message;
+
+        // Fallback: If no server-side interaction ID exists yet, include conversation history context
+        if (string.IsNullOrWhiteSpace(prev_interaction_id))
+        {
+            string context = _BuildConversationContext(session);
+            if (!string.IsNullOrWhiteSpace(context))
+            {
+                prompt = $"{context}\n\n[Candidate]: {dto.message}";
+            }
+        }
+
+        var input_parts = new JsonArray
         {
             new JsonObject
             {
+                ["type"] = "text",
                 ["text"] = prompt
             }
         };
 
         var response_accumulator = new System.Text.StringBuilder();
 
-        // 3. Stream response tokens
-        await foreach (var chunk in _gemini_client.StreamContentAsync(parts, system_instruction, cancellation_token))
+        // 4. Stream response tokens from Interactions API
+        await foreach (var evt in _gemini_client.StreamInteractionAsync(input_parts, system_instruction, prev_interaction_id, cancellation_token))
         {
-            response_accumulator.Append(chunk);
-            yield return chunk;
+            if (!string.IsNullOrWhiteSpace(evt.InteractionId))
+            {
+                session.last_interaction_id = evt.InteractionId;
+            }
+
+            if (!string.IsNullOrEmpty(evt.Text))
+            {
+                response_accumulator.Append(evt.Text);
+                yield return evt.Text;
+            }
         }
 
-        // 4. Record interaction to session history
+        // 5. Record interaction to session history
         string full_response = response_accumulator.ToString();
         _AppendSessionMessage(session.session_id, "user", dto.message);
         _AppendSessionMessage(session.session_id, "model", full_response);
@@ -157,6 +183,14 @@ public partial class NijexService
     {
         bool was_deleted = _sessions.TryRemove(sessionId, out _);
         return was_deleted;
+    }
+
+    /// <summary>
+    /// Ensures a session exists with the specified ID or creates a new one.
+    /// </summary>
+    public NijexSessionModel EnsureSession(string? sessionId, string defaultLanguage)
+    {
+        return _GetOrCreateSession(sessionId, defaultLanguage);
     }
 
     private NijexSessionModel _GetOrCreateSession(string? sessionId, string defaultLanguage)

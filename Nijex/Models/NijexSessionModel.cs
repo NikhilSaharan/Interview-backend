@@ -34,6 +34,11 @@ public class NijexSessionModel
     public DateTime last_updated_at { get; set; } = DateTime.UtcNow;
 
     /// <summary>
+    /// Google Interactions API ID for stateful multi-turn history on Google servers.
+    /// </summary>
+    public string? last_interaction_id { get; set; }
+
+    /// <summary>
     /// Chronological list of chat messages within this session.
     /// </summary>
     public List<NijexMessageModel> messages { get; set; } = [];
