@@ -169,19 +169,7 @@ public class StealthOverlayForm : Form
             // Initialize WebView2 with microphone permissions and WebSpeech API support
             try
             {
-                string user_data_folder = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Nijex",
-                    "WebView2Data"
-                );
-
-                var env_options = new CoreWebView2EnvironmentOptions
-                {
-                    AdditionalBrowserArguments = "--auto-accept-camera-and-microphone-capture --enable-features=msWebSpeechAPI,WebSpeechAPI --enable-speech-dispatcher --use-fake-ui-for-media-stream --disable-background-timer-throttling"
-                };
-
-                var env = await CoreWebView2Environment.CreateAsync(null, user_data_folder, env_options);
-                await _web_view.EnsureCoreWebView2Async(env);
+                await _web_view.EnsureCoreWebView2Async();
 
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
