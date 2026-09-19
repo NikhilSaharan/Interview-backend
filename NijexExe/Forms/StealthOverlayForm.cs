@@ -48,6 +48,7 @@ public class StealthOverlayForm : Form
     private readonly Panel _top_bar;
     private readonly WebView2 _web_view;
     private readonly System.Windows.Forms.Timer _heartbeat_timer;
+    private readonly NativeSpeechService _speech_service;
     private GlobalHotkey? _hotkey;
     private bool _is_revoked_handled = false;
 
@@ -59,6 +60,7 @@ public class StealthOverlayForm : Form
     public StealthOverlayForm(string targetUrl)
     {
         _target_url = targetUrl;
+        _speech_service = new NativeSpeechService(_OnSpeechResult, _OnSpeechError);
 
         // -- Window properties --
         Text              = "";                            // Empty title -> hidden from EnumWindows
@@ -203,18 +205,92 @@ public class StealthOverlayForm : Form
                 // 0. Register direct COM-visible NativeHostBridge for instant synchronous/async screen capture
                 _web_view.CoreWebView2.AddHostObjectToScript("nativeHost", new NativeHostBridge(this));
 
-                // 1. Inject native desktop flag & override getDisplayMedia at DOM creation
+                // 1. Inject native desktop flag, media override, and native speech recognition polyfill at DOM creation
                 await _web_view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(@"
                     window.__IS_NATIVE_DESKTOP_EXE__ = true;
                     if (navigator && navigator.mediaDevices) {
                         navigator.mediaDevices.getDisplayMedia = undefined;
                     }
 
+                    (function() {
+                        class NativeSpeechRecognition {
+                            constructor() {
+                                this.continuous = true;
+                                this.interimResults = true;
+                                this.lang = 'en-US';
+                                this.maxAlternatives = 1;
+                                this.onstart = null;
+                                this.onresult = null;
+                                this.onerror = null;
+                                this.onend = null;
+                                this.grammars = null;
+                                this._listening = false;
+
+                                this._handler = (e) => {
+                                    let data = e.data;
+                                    if (typeof data === 'string') {
+                                        try { data = JSON.parse(data); } catch(err) { return; }
+                                    }
+                                    if (!data || !this._listening) return;
+
+                                    if (data.type === 'SPEECH_RECOGNITION_RESULT') {
+                                        if (this.onresult && data.text) {
+                                            const alt = { transcript: data.text, confidence: 0.95 };
+                                            const resItem = [alt];
+                                            resItem.isFinal = !!data.isFinal;
+                                            const fakeEvent = {
+                                                resultIndex: 0,
+                                                results: [resItem]
+                                            };
+                                            try { this.onresult(fakeEvent); } catch(err) { }
+                                        }
+                                    } else if (data.type === 'SPEECH_RECOGNITION_ERROR') {
+                                        if (this.onerror) {
+                                            try { this.onerror({ error: data.error || 'audio-capture' }); } catch(err) { }
+                                        }
+                                    }
+                                };
+                            }
+
+                            start() {
+                                if (this._listening) return;
+                                this._listening = true;
+                                window.chrome.webview.addEventListener('message', this._handler);
+                                window.chrome.webview.postMessage({ type: 'START_SPEECH_RECOGNITION' });
+                                if (this.onstart) {
+                                    setTimeout(() => {
+                                        if (this._listening && this.onstart) {
+                                            try { this.onstart(); } catch(err) { }
+                                        }
+                                    }, 50);
+                                }
+                            }
+
+                            stop() {
+                                if (!this._listening) return;
+                                this._listening = false;
+                                window.chrome.webview.postMessage({ type: 'STOP_SPEECH_RECOGNITION' });
+                                window.chrome.webview.removeEventListener('message', this._handler);
+                                if (this.onend) {
+                                    setTimeout(() => {
+                                        if (this.onend) {
+                                            try { this.onend(); } catch(err) { }
+                                        }
+                                    }, 50);
+                                }
+                            }
+
+                            abort() {
+                                this.stop();
+                            }
+                        }
+
+                        window.SpeechRecognition = NativeSpeechRecognition;
+                        window.webkitSpeechRecognition = NativeSpeechRecognition;
+                    })();
                 ");
 
-
-
-                // 3. Native Message Bridge (Silent Screen Capture & Window Commands)
+                // 3. Native Message Bridge (Silent Screen Capture, Window Commands & Speech Recognition)
                 _web_view.CoreWebView2.WebMessageReceived += (sender, args) =>
                 {
                     try
@@ -262,6 +338,14 @@ public class StealthOverlayForm : Form
                             catch { }
                         }
 
+                        if (type == "START_SPEECH_RECOGNITION")
+                        {
+                            _speech_service.Start();
+                        }
+                        else if (type == "STOP_SPEECH_RECOGNITION")
+                        {
+                            _speech_service.Stop();
+                        }
                         else if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
                         {
                             string base64 = ScreenCaptureHelper.CaptureOptimizedScreen();
@@ -304,10 +388,52 @@ public class StealthOverlayForm : Form
 
         FormClosed += (s, e) =>
         {
+            _speech_service.Dispose();
             _heartbeat_timer.Stop();
             _heartbeat_timer.Dispose();
             _hotkey?.Dispose();
         };
+    }
+
+    private void _OnSpeechResult(string text, bool isFinal)
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(() => _OnSpeechResult(text, isFinal)));
+            return;
+        }
+
+        try
+        {
+            var msg = new
+            {
+                type = "SPEECH_RECOGNITION_RESULT",
+                text,
+                isFinal
+            };
+            _web_view.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(msg));
+        }
+        catch { }
+    }
+
+    private void _OnSpeechError(string error)
+    {
+        if (InvokeRequired)
+        {
+            BeginInvoke(new Action(() => _OnSpeechError(error)));
+            return;
+        }
+
+        try
+        {
+            var msg = new
+            {
+                type = "SPEECH_RECOGNITION_ERROR",
+                error
+            };
+            _web_view.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(msg));
+        }
+        catch { }
     }
 
     /// <summary>
