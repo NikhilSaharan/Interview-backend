@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -51,7 +51,8 @@ public class StealthOverlayForm : Form
     private GlobalHotkey? _hotkey;
     private bool _is_revoked_handled = false;
 
-    private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(6) };
+    private static readonly HttpClient _http_cli
+    ent = new() { Timeout = TimeSpan.FromSeconds(6) };
 
     /// <summary>
     /// Initializes a new instance of the StealthOverlayForm class.
@@ -151,6 +152,7 @@ public class StealthOverlayForm : Form
         _heartbeat_timer = new System.Windows.Forms.Timer { Interval = 120000 };
         _heartbeat_timer.Tick += (s, e) => Task.Run(_SendHeartbeatAsync);
 
+
         // -- Event wiring --
         HandleCreated += (s, e) =>
         {
@@ -169,15 +171,33 @@ public class StealthOverlayForm : Form
             // Initialize WebView2 with microphone permissions and WebSpeech API support
             try
             {
-                await _web_view.EnsureCoreWebView2Async();
+                var envOptions = new CoreWebView2EnvironmentOptions
+                {
+                    AdditionalBrowserArguments = "--enable-features=SpeechRecognition,WebSpeechAPI --use-fake-ui-for-media-stream --enable-speech-dispatcher"
+                };
+                var env = await CoreWebView2Environment.CreateAsync(null, null, envOptions);
+                await _web_view.EnsureCoreWebView2Async(env);
 
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+
+                // Proactively grant Microphone permission in the profile for the target origin
+                try
+                {
+                    string origin = new Uri(_target_url).GetLeftPart(UriPartial.Authority);
+                    await _web_view.CoreWebView2.Profile.SetPermissionStateAsync(
+                        CoreWebView2PermissionKind.Microphone,
+                        origin,
+                        CoreWebView2PermissionState.Allow
+                    );
+                }
+                catch { }
 
                 // Grant all requested permissions automatically (Microphone, Camera, Notifications, etc.)
                 _web_view.CoreWebView2.PermissionRequested += (sender, args) =>
                 {
                     args.State = CoreWebView2PermissionState.Allow;
+                    args.SavesInProfile = true;
                     args.Handled = true;
                 };
 
@@ -190,6 +210,7 @@ public class StealthOverlayForm : Form
                     if (navigator && navigator.mediaDevices) {
                         navigator.mediaDevices.getDisplayMedia = undefined;
                     }
+
                 ");
 
 
@@ -242,7 +263,7 @@ public class StealthOverlayForm : Form
                             catch { }
                         }
 
-                        if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
+                        else if (type == "NATIVE_SCREEN_CAPTURE_REQUEST")
                         {
                             string base64 = ScreenCaptureHelper.CaptureOptimizedScreen();
                             var resp = new
