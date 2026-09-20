@@ -1,20 +1,21 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using NijexExe.Forms;
 
 namespace NijexExe.Native;
 
 /// <summary>
 /// COM-visible bridge exposed directly to JavaScript via WebView2.CoreWebView2.AddHostObjectToScript.
-/// Allows frontend JavaScript to trigger instant GDI screen capture, app exit, and minimize.
+/// Allows frontend JavaScript to trigger instant GDI screen capture, native speech, app exit, and minimize.
 /// </summary>
 [ComVisible(true)]
 [ClassInterface(ClassInterfaceType.AutoDual)]
 public class NativeHostBridge
 {
-    private readonly Form _owner_form;
+    private readonly StealthOverlayForm _owner_form;
 
-    public NativeHostBridge(Form ownerForm)
+    public NativeHostBridge(StealthOverlayForm ownerForm)
     {
         _owner_form = ownerForm;
     }
@@ -26,6 +27,22 @@ public class NativeHostBridge
     public string CaptureScreen()
     {
         return ScreenCaptureHelper.CaptureOptimizedScreen();
+    }
+
+    /// <summary>
+    /// Starts zero-latency native Windows SAPI speech dictation.
+    /// </summary>
+    public void StartSpeech()
+    {
+        _owner_form.StartSpeech();
+    }
+
+    /// <summary>
+    /// Stops native Windows SAPI speech dictation.
+    /// </summary>
+    public void StopSpeech()
+    {
+        _owner_form.StopSpeech();
     }
 
     /// <summary>

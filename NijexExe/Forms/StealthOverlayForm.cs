@@ -22,6 +22,9 @@ namespace NijexExe.Forms;
 /// </summary>
 public class StealthOverlayForm : Form
 {
+    public void StartSpeech() { _speech_helper?.Start(); }
+    public void StopSpeech() { _speech_helper?.Stop(); }
+
     // -- Win32 P/Invoke for smooth window drag and stealth --
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();
@@ -50,6 +53,7 @@ public class StealthOverlayForm : Form
     private readonly System.Windows.Forms.Timer _heartbeat_timer;
     private GlobalHotkey? _hotkey;
     private bool _is_revoked_handled = false;
+    private NativeSpeechHelper? _speech_helper;
 
     private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(6) };
 
@@ -176,6 +180,7 @@ public class StealthOverlayForm : Form
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null, null, envOptions);
                 await _web_view.EnsureCoreWebView2Async(env);
+                _speech_helper = new NativeSpeechHelper((text, isFinal) => { try { if (_web_view?.CoreWebView2 != null) { var msg = new { type = "NATIVE_SPEECH_UPDATE", text, isFinal }; Invoke(new Action(() => { try { _web_view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(msg)); } catch {} })); } } catch {} });
 
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
@@ -272,6 +277,7 @@ public class StealthOverlayForm : Form
                             string jsonResp = JsonSerializer.Serialize(resp);
                             _web_view.CoreWebView2.PostWebMessageAsJson(jsonResp);
                         }
+                        else if (type == "START_NATIVE_SPEECH_REQUEST") { StartSpeech(); } else if (type == "STOP_NATIVE_SPEECH_REQUEST") { StopSpeech(); }
                         else if (type == "CLOSE_APP_REQUEST")
                         {
                             Invoke(new Action(() => Application.Exit()));
@@ -305,6 +311,7 @@ public class StealthOverlayForm : Form
             _heartbeat_timer.Stop();
             _heartbeat_timer.Dispose();
             _hotkey?.Dispose();
+            _speech_helper?.Dispose();
         };
     }
 
