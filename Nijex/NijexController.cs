@@ -1,4 +1,4 @@
-﻿
+
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -124,22 +124,5 @@ public class NijexController(NijexService nijex_service, GeminiVisionClient gemi
     {
         bool was_deleted = nijex_service.DeleteSession(session_id);
         return was_deleted ? TypedResults.NoContent() : TypedResults.NotFound();
-    }
-
-    /// <summary>
-    /// Transcribes spoken audio into text using Gemini AI with high precision for programming languages and technical terms.
-    /// </summary>
-    [HttpPost("transcribe")]
-    public async Task<IResult> TranscribeAudio([FromBody] DTOs.AudioTranscribeDto dto, CancellationToken cancellation_token)
-    {
-        if (string.IsNullOrWhiteSpace(dto.base64_audio))
-        {
-            return TypedResults.BadRequest(new { error = "Audio data is required" });
-        }
-
-        string mime_type = string.IsNullOrWhiteSpace(dto.mime_type) ? "audio/wav" : dto.mime_type;
-        string language = string.IsNullOrWhiteSpace(dto.language) ? "en-IN" : dto.language;
-        string transcript = await gemini_client.TranscribeAudioAsync(dto.base64_audio, mime_type, language, cancellation_token);
-        return TypedResults.Ok(new { text = transcript });
     }
 }
