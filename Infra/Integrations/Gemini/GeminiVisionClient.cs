@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -276,7 +276,7 @@ public class GeminiVisionClient
             ["generationConfig"] = new JsonObject
             {
                 ["temperature"] = 0.0,
-                ["maxOutputTokens"] = 1024
+                ["maxOutputTokens"] = 128
             }
         };
 
@@ -352,3 +352,4 @@ public class InteractionStreamEvent
     /// </summary>
     public bool IsComplete { get; set; }
 }
+
