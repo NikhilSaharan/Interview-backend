@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using NijexExe.Forms;
@@ -30,11 +30,11 @@ public class NativeHostBridge
     }
 
     /// <summary>
-    /// Transcribes audio WAV bytes locally using high-accuracy embedded Whisper AI on CPU.
+    /// Transcribes audio WAV bytes locally (placeholder).
     /// </summary>
     public string TranscribeAudio(string base64Wav)
     {
-        return _owner_form.TranscribeAudioLocally(base64Wav);
+        return string.Empty;
     }
 
     /// <summary>

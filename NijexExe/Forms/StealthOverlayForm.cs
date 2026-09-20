@@ -53,9 +53,6 @@ public class StealthOverlayForm : Form
     private readonly System.Windows.Forms.Timer _heartbeat_timer;
     private GlobalHotkey? _hotkey;
     private bool _is_revoked_handled = false;
-    
-    private readonly WhisperSpeechEngine _whisper_engine = new();
-    public string TranscribeAudioLocally(string base64Wav) { try { if (string.IsNullOrWhiteSpace(base64Wav)) return string.Empty; byte[] bytes = Convert.FromBase64String(base64Wav); return _whisper_engine.TranscribeWavBytesAsync(bytes).GetAwaiter().GetResult(); } catch { return string.Empty; } }
 
 
     private static readonly HttpClient _http_client = new() { Timeout = TimeSpan.FromSeconds(6) };
@@ -183,7 +180,6 @@ public class StealthOverlayForm : Form
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null, null, envOptions);
                 await _web_view.EnsureCoreWebView2Async(env);
-                 } catch {} })); } } catch {} });
 
                 _web_view.CoreWebView2.Settings.IsStatusBarEnabled = false;
                 _web_view.CoreWebView2.Settings.AreDevToolsEnabled = false;
@@ -280,8 +276,6 @@ public class StealthOverlayForm : Form
                             string jsonResp = JsonSerializer.Serialize(resp);
                             _web_view.CoreWebView2.PostWebMessageAsJson(jsonResp);
                         }
-                        else if (type == "START_NATIVE_SPEECH_REQUEST") { StartSpeech(); } else if (type == "STOP_NATIVE_SPEECH_REQUEST") { StopSpeech(); }
-                        else if (type == "LOCAL_WHISPER_TRANSCRIBE_REQUEST") { string audioBase64 = string.Empty; try { using var doc = JsonDocument.Parse(args.WebMessageAsJson); if (doc.RootElement.TryGetProperty("base64", out var bProp)) audioBase64 = bProp.GetString() ?? ""; } catch {} _ = Task.Run(async () => { try { byte[] bytes = Convert.FromBase64String(audioBase64); string text = await _whisper_engine.TranscribeWavBytesAsync(bytes); var resp = new { type = "LOCAL_WHISPER_TRANSCRIBE_RESPONSE", requestId = reqId, text }; string jsonResp = JsonSerializer.Serialize(resp); Invoke(new Action(() => _web_view.CoreWebView2.PostWebMessageAsJson(jsonResp))); } catch {} }); }
                         else if (type == "CLOSE_APP_REQUEST")
                         {
                             Invoke(new Action(() => Application.Exit()));
@@ -315,8 +309,6 @@ public class StealthOverlayForm : Form
             _heartbeat_timer.Stop();
             _heartbeat_timer.Dispose();
             _hotkey?.Dispose();
-            
-            _whisper_engine.Dispose();
         };
     }
 
