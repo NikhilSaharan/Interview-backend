@@ -7,7 +7,7 @@ namespace NijexExe.Native;
 
 /// <summary>
 /// COM-visible bridge exposed directly to JavaScript via WebView2.CoreWebView2.AddHostObjectToScript.
-/// Allows frontend JavaScript to trigger instant GDI screen capture, native speech, app exit, and minimize.
+/// Allows frontend JavaScript to trigger instant GDI screen capture, local Whisper AI transcription, and window commands.
 /// </summary>
 [ComVisible(true)]
 [ClassInterface(ClassInterfaceType.AutoDual)]
@@ -30,19 +30,11 @@ public class NativeHostBridge
     }
 
     /// <summary>
-    /// Starts zero-latency native Windows SAPI speech dictation.
+    /// Transcribes audio WAV bytes locally using high-accuracy embedded Whisper AI on CPU.
     /// </summary>
-    public void StartSpeech()
+    public string TranscribeAudio(string base64Wav)
     {
-        _owner_form.StartSpeech();
-    }
-
-    /// <summary>
-    /// Stops native Windows SAPI speech dictation.
-    /// </summary>
-    public void StopSpeech()
-    {
-        _owner_form.StopSpeech();
+        return _owner_form.TranscribeAudioLocally(base64Wav);
     }
 
     /// <summary>
