@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -172,7 +172,7 @@ public class StealthOverlayForm : Form
             {
                 var envOptions = new CoreWebView2EnvironmentOptions
                 {
-                    AdditionalBrowserArguments = "--enable-features=msSpeechRecognition,SpeechRecognition,WebSpeechAPI --use-fake-ui-for-media-stream --enable-speech-dispatcher"
+                    AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --use-fake-ui-for-media-stream --enable-features=msSpeechRecognition,SpeechRecognition,WebSpeechAPI --enable-speech-dispatcher"
                 };
                 var env = await CoreWebView2Environment.CreateAsync(null, null, envOptions);
                 await _web_view.EnsureCoreWebView2Async(env);
