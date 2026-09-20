@@ -1,4 +1,4 @@
-
+﻿
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -137,8 +137,9 @@ public class NijexController(NijexService nijex_service, GeminiVisionClient gemi
             return TypedResults.BadRequest(new { error = "Audio data is required" });
         }
 
-        string mime_type = string.IsNullOrWhiteSpace(dto.mime_type) ? "audio/webm" : dto.mime_type;
-        string transcript = await gemini_client.TranscribeAudioAsync(dto.base64_audio, mime_type, cancellation_token);
+        string mime_type = string.IsNullOrWhiteSpace(dto.mime_type) ? "audio/wav" : dto.mime_type;
+        string language = string.IsNullOrWhiteSpace(dto.language) ? "en-IN" : dto.language;
+        string transcript = await gemini_client.TranscribeAudioAsync(dto.base64_audio, mime_type, language, cancellation_token);
         return TypedResults.Ok(new { text = transcript });
     }
 }

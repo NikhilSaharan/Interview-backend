@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -238,7 +238,8 @@ public class GeminiVisionClient
     /// </summary>
     public async Task<string> TranscribeAudioAsync(
         string base64_audio,
-        string mime_type = "audio/webm",
+        string mime_type = "audio/wav",
+        string language = "en-IN",
         CancellationToken cancellation_token = default)
     {
         if (!IsApiKeyConfigured())
@@ -267,7 +268,7 @@ public class GeminiVisionClient
                         },
                         new JsonObject
                         {
-                            ["text"] = "You are a professional speech-to-text transcriber for software engineering interviews. Transcribe the spoken audio with 100% precision. Accurately preserve all technical terms, frameworks, and programming concepts (such as React, Redux, C#, .NET, ASP.NET, Java, Python, SQL, Docker, Kubernetes, GraphQL, REST API, LeetCode, Big-O, etc.). Return ONLY the exact transcribed words. Do not add quotes, markdown formatting, explanations, or introductory text. If there is only silence, noise, or no spoken words, return an empty string."
+                            ["text"] = $"You are a professional speech-to-text transcriber for software engineering interviews (Target Language / Locale: {language}). Transcribe the spoken audio with 100% precision. Accurately preserve Indian English pronunciation, conversational fillers/affirmations like 'ok ok', 'haan', 'yeah', and all technical terms, frameworks, and programming concepts (such as React, Redux, C#, .NET, ASP.NET, Java, Python, SQL, Docker, Kubernetes, GraphQL, REST API, LeetCode, Big-O, etc.). Return ONLY the exact transcribed words. Do not add quotes, markdown formatting, explanations, or introductory text. If there is only silence, noise, or no spoken words, return an empty string."
                         }
                     }
                 }
