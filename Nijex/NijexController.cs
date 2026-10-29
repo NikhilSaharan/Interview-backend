@@ -97,6 +97,39 @@ public class NijexController(NijexService nijex_service, GeminiVisionClient gemi
     }
 
     /// <summary>
+    /// Analyzes an uploaded resume, project document, or tech spec, anchors it in the session, and streams an acknowledgment via SSE.
+    /// </summary>
+    [HttpPost("upload-context-stream")]
+    public async Task StreamUploadContext(DocumentUploadDto dto, CancellationToken cancellation_token)
+    {
+        Response.Headers.Append("Content-Type", "text/event-stream");
+        Response.Headers.Append("Cache-Control", "no-cache");
+        Response.Headers.Append("Connection", "keep-alive");
+        Response.Headers.Append("X-Accel-Buffering", "no");
+
+        var responseBodyFeature = HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>();
+        responseBodyFeature?.DisableBuffering();
+
+        var session = nijex_service.EnsureSession(dto.session_id, dto.target_language ?? "C++");
+        dto.session_id = session.session_id;
+
+        string init_payload = JsonSerializer.Serialize(new { sessionId = session.session_id, fileName = dto.file_name, documentType = session.document_type });
+        await Response.WriteAsync($"event: init\ndata: {init_payload}\n\n", cancellation_token);
+        await Response.Body.FlushAsync(cancellation_token);
+
+        await foreach (var chunk in nijex_service.StreamDocumentContextAsync(dto, cancellation_token))
+        {
+            string payload = JsonSerializer.Serialize(new { chunk });
+            await Response.WriteAsync($"data: {payload}\n\n", cancellation_token);
+            await Response.Body.FlushAsync(cancellation_token);
+        }
+
+        string done_payload = JsonSerializer.Serialize(new { complete = true, documentName = session.document_name, documentType = session.document_type });
+        await Response.WriteAsync($"event: done\ndata: {done_payload}\n\n", cancellation_token);
+        await Response.Body.FlushAsync(cancellation_token);
+    }
+
+    /// <summary>
     /// Retrieves all active chat sessions.
     /// </summary>
     [HttpGet("sessions")]

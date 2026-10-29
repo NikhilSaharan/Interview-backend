@@ -16,5 +16,6 @@ public class AutoMappingExtensions : IRegister
     {
         config.NewConfig<DeviceRegisterDto, DeviceModel>();
         config.NewConfig<ChatFollowUpDto, NijexMessageModel>();
+        config.NewConfig<DocumentUploadDto, NijexMessageModel>();
     }
 }

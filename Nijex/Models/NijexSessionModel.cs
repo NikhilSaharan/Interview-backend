@@ -39,6 +39,26 @@ public class NijexSessionModel
     public string? last_interaction_id { get; set; }
 
     /// <summary>
+    /// File name of the uploaded resume or project document.
+    /// </summary>
+    public string? document_name { get; set; }
+
+    /// <summary>
+    /// Type of document: "resume" | "project" | "general_doc".
+    /// </summary>
+    public string? document_type { get; set; }
+
+    /// <summary>
+    /// Extracted or analyzed text context of the document.
+    /// </summary>
+    public string? document_context { get; set; }
+
+    /// <summary>
+    /// MIME type of the uploaded document (e.g. application/pdf, text/markdown, image/png).
+    /// </summary>
+    public string? document_mime_type { get; set; }
+
+    /// <summary>
     /// Chronological list of chat messages within this session.
     /// </summary>
     public List<NijexMessageModel> messages { get; set; } = [];
