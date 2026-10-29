@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.IO;
 using System.Linq;
 using System.Windows.Forms;
 using InterviewBackend.Infra.Configuration;
@@ -55,7 +56,7 @@ public static class Program
 
         // 4. Resolve Target Frontend URL from configuration, arguments, or environment (Hosted Vercel URL)
         string target_url = AppSettings.values.client.frontend_url;
-        string? url_arg = args.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || a.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
+        string? url_arg = args.FirstOrDefault(a => a.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || a.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || a.StartsWith("file://", StringComparison.OrdinalIgnoreCase));
 
         if (!string.IsNullOrWhiteSpace(url_arg))
         {
@@ -67,6 +68,15 @@ public static class Program
             if (!string.IsNullOrWhiteSpace(env_url))
             {
                 target_url = env_url.Trim();
+            }
+            else
+            {
+                // Smart fallback: If local popup.html exists right next to exe, use file:// protocol
+                string local_popup = Path.Combine(AppContext.BaseDirectory, "popup.html");
+                if (File.Exists(local_popup))
+                {
+                    target_url = new Uri(local_popup).AbsoluteUri;
+                }
             }
         }
 
