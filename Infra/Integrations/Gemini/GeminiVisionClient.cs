@@ -121,6 +121,8 @@ public class GeminiVisionClient
         using var stream = await response.Content.ReadAsStreamAsync(cancellation_token);
         using var reader = new System.IO.StreamReader(stream, Encoding.UTF8);
 
+        bool has_text = false;
+
         while (!cancellation_token.IsCancellationRequested)
         {
             string? line = await reader.ReadLineAsync(cancellation_token);
@@ -172,6 +174,11 @@ public class GeminiVisionClient
                     text_chunk = text_elem.GetString();
                 }
 
+                if (!string.IsNullOrEmpty(text_chunk))
+                {
+                    has_text = true;
+                }
+
                 if (!string.IsNullOrEmpty(text_chunk) || !string.IsNullOrWhiteSpace(captured_id))
                 {
                     stream_event = new InteractionStreamEvent
@@ -187,6 +194,11 @@ public class GeminiVisionClient
             {
                 yield return stream_event;
             }
+        }
+
+        if (!has_text && !cancellation_token.IsCancellationRequested)
+        {
+            throw new NijexExternalServiceException("Gemini API returned an empty text response.");
         }
     }
 
