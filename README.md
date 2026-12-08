@@ -6,7 +6,7 @@ This is the backend Web API for Nijex AI. It connects to Google Gemini Vision AI
 
 ## 🚀 Tech Stack
 - **Framework**: ASP.NET Core Web API (.NET 10)
-- **AI Integration**: Google Gemini Vision (`gemini-3.1-flash-lite`)
+- **AI Integration**: Google Gemini Vision (`gemini-3.5-flash-lite`)
 - **Streaming Protocol**: Server-Sent Events (SSE)
 - **Architecture**: Enterprise Vertical Slice with FluentValidation, Mapster, and Serilog
 
@@ -24,7 +24,7 @@ Configure your secrets in `Infra/Configuration/appsettings.Development.json` or 
   },
   "gemini": {
     "api_key": "AIzaSy...",
-    "GEMINI_MODEL": "gemini-3.1-flash-lite"
+    "GEMINI_MODEL": "gemini-3.5-flash-lite"
   },
   "client": {
     "backend_url": "https://interview-backend-lr88.onrender.com/admin/devices",
